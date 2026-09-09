@@ -20,6 +20,7 @@ import argparse
 import subprocess
 import tempfile
 import threading
+import logging
 from textwrap import dedent
 
 import streamlit as st
@@ -32,6 +33,15 @@ import db_analytics_tools.integration as dbi
 from db_analytics_tools.airflow import AirflowRESTAPI
 from db_analytics_tools.scheduler import CronManager
 from db_analytics_tools.mail import MailSender
+
+#####################################################################################################################################
+# Logging Configuration
+#####################################################################################################################################
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+)
+logger = logging.getLogger("DBAnalyticsUI")
 #####################################################################################################################################
 
 
@@ -74,8 +84,17 @@ class DBAnalyticsUI:
             "current_server_name": None,
             "active_module": None,
             "current_airflow": None,
+            "current_airflow_name": None,
             "run_custom": False,
             "db_metadatas": {},
+            "table_preview_df": None,
+            "table_preview_name": None,
+            "active_sessions_df": None,
+            "airflow_dags_all": None,
+            "airflow_dags_active": None,
+            "selected_dag_details": None,
+            "selected_dag_tasks": None,
+            "selected_dag_name": None,
         }
         
         for key, value in initial_state.items():
@@ -95,12 +114,13 @@ class DBAnalyticsUI:
         """
         if self.mail_enabled:
             email_config = self.config.get("email_support", {})
+            print(email_config)
             self.mail_sender = MailSender(
                 email_host=email_config.get("email_host"),
                 email_port=email_config.get("email_port"),
                 email_user=email_config.get("email_user"),
                 email_password=email_config.get("email_password"),
-                email_use_tls=email_config.get("email_use_tls", True),
+                email_use_tls=email_config.get("email_use_tls", False),
                 email_use_ssl=email_config.get("email_use_ssl", False),
                 email_from=email_config.get("email_from", None)
             )
@@ -117,15 +137,15 @@ class DBAnalyticsUI:
         :param to_addresses: A list of recipient email addresses.
         """
         if not self.mail_enabled or not self.mail_sender or not self.email_destinator:
-            print("Email support is not configured. Cannot send email notification.")
+            logger.warning("Email support is not configured. Cannot send email notification.")
             return
         
         try:
             with self.mail_sender as sender:
                 sender.send_mail(receiver_address=to_addresses, subject=subject, body_html=message)
-            print(f"Email notification sent to {to_addresses}")
+            logger.info("Email notification successfully sent to %s | Subject: %s", to_addresses, subject)
         except Exception as e:
-            print(f"Failed to send email notification: {e}")
+            logger.error("Failed to send email notification to %s: %s", to_addresses, e, exc_info=True)
     #################################################################################################################################
 
 
@@ -191,18 +211,23 @@ class DBAnalyticsUI:
                 if st.button("Login", type="secondary", width='stretch'):
                     expected_answer = self.config.get("auth_config", {}).get("secret_answer", "")
                     if user == "" or answer == "":
+                        logger.warning("Login attempt with missing credentials.")
                         st.error("Missing credentials!", width='stretch')
                     elif not (user in self.allowed_users or self.allowed_users == []):
+                        logger.warning("Unauthorized login attempt for user: %s", user)
                         st.error("You are not allowed ! Please contact the administrator.", width='stretch')
                     elif not accept:
+                        logger.warning("Login rejected for user %s: terms and conditions not accepted.", user)
                         st.error("You must accept the terms and conditions to get access to the application.", width='stretch')
                     elif answer.lower() == expected_answer.lower() and (user in self.allowed_users or self.allowed_users == []):
+                        logger.info("User '%s' authenticated successfully.", user)
                         st.session_state.auth_status = True
                         st.session_state.user = user
                         st.success("Authentication Succeed ! Redirection...", width='stretch')
                         time.sleep(1)
                         st.rerun()
                     else:
+                        logger.warning("Failed login attempt for user '%s': invalid credentials.", user)
                         st.error("Something went wrong !", width='stretch')
             return False
         return True
@@ -235,6 +260,7 @@ class DBAnalyticsUI:
             if not is_at_home:
                 st.markdown("---")
                 if st.button("🏠 Back to Home", type="tertiary", width='stretch'):
+                    logger.info("User '%s' navigated back to Home.", st.session_state.get("user", "Unknown"))
                     st.session_state.active_module = None
                     st.rerun()
             st.markdown("---")
@@ -263,12 +289,23 @@ class DBAnalyticsUI:
             # Logout Button
             #########################################################################################################################
             if st.button("Logout", type="primary", width='stretch'):
+                logger.info("User '%s' logged out.", st.session_state.get("user", "Unknown"))
                 st.session_state.auth_status = False
                 st.session_state.user = None
                 st.session_state.current_client = None
                 st.session_state.current_server_name = None
                 st.session_state.active_module = None
                 st.session_state.current_airflow = None
+                st.session_state.current_airflow_name = None
+                st.session_state.db_metadatas = {}
+                st.session_state.table_preview_df = None
+                st.session_state.table_preview_name = None
+                st.session_state.active_sessions_df = None
+                st.session_state.airflow_dags_all = None
+                st.session_state.airflow_dags_active = None
+                st.session_state.selected_dag_details = None
+                st.session_state.selected_dag_tasks = None
+                st.session_state.selected_dag_name = None
                 st.rerun()
             #########################################################################################################################
             
@@ -313,8 +350,7 @@ class DBAnalyticsUI:
             st.warning("No scheduled jobs found.", width='stretch')
             # return
         else:
-            print(cron_jobs)
-            print(len(cron_jobs))
+            logger.debug("Fetched %d cron jobs.", len(cron_jobs))
             st.dataframe(cron_jobs, width='stretch', hide_index=True)
         
         tabs = st.tabs([
@@ -347,6 +383,7 @@ class DBAnalyticsUI:
                                     new_cmd=selected_job_command,
                                     new_schedule=schedule_interval
                                 )
+                                logger.info("Cron job '%s' rescheduled to '%s'", selected_job_id, schedule_interval)
                                 st.success(f"Job rescheduled to {schedule_interval}.")
 
                     with c2:
@@ -358,6 +395,7 @@ class DBAnalyticsUI:
                                     new_cmd=job_command,
                                     new_schedule=selected_job_schedule_interval
                                 )
+                                logger.info("Cron job '%s' command updated to: %s", selected_job_id, job_command)
                                 st.success(f"Job command updated to {job_command}.")
 
                     with c3:
@@ -365,14 +403,17 @@ class DBAnalyticsUI:
                         if is_disabled:
                             if st.button("✅ Enable Job", width='stretch'):
                                 cron_manager.enable(comment=selected_job_id)
-                                st.success(f"Job {selected_job} auth_enabled.")
+                                logger.info("Cron job '%s' enabled.", selected_job_id)
+                                st.success(f"Job {selected_job} enabled.")
                         else:
                             if st.button("🗑️ Disable Job", type="primary", width='stretch'):
                                 cron_manager.disable(comment=selected_job_id)
+                                logger.info("Cron job '%s' disabled.", selected_job_id)
                                 st.success(f"Job {selected_job} disabled.")
 
                         if st.button("🗑️ Delete Job", type="primary", width='stretch'):
                             cron_manager.delete(comment=selected_job_id)
+                            logger.warning("Cron job '%s' deleted.", selected_job_id)
                             st.error(f"Job {selected_job} deleted.")
                     
                     if click_on_preview_job:
@@ -380,7 +421,8 @@ class DBAnalyticsUI:
                         click_on_preview_job = False
 
                 except Exception as e:
-                    st.error(f"Erreur d'accès aux tables : {e}")
+                    logger.error("Error managing cron job: %s", e, exc_info=True)
+                    st.error(f"Erreur d'accès aux jobs : {e}")
 
         
         with tabs[1]:
@@ -396,8 +438,10 @@ class DBAnalyticsUI:
                     else:
                         success = cron_manager.create(job_command, job_schedule, comment=job_comment)
                         if success:
+                            logger.info("Cron job '%s' created with schedule '%s'", job_comment, job_schedule)
                             st.success(f"Job '{job_comment}' scheduled successfully!")
                         else:
+                            logger.warning("Failed to create cron job '%s': comment already exists.", job_comment)
                             st.error(f"A job with the comment '{job_comment}' already exists.")            
     #################################################################################################################################
 
@@ -412,16 +456,24 @@ class DBAnalyticsUI:
         :return: A dictionary containing metadata such as tables, views, functions, roles, and sessions.
         """
         if not st.session_state.current_client:
+            logger.warning("Attempted to fetch DB metadata with no active DB client.")
             st.warning("⚠️ No connected DB client. Please select a server in the sidebar.")
             return None
         
         client = st.session_state.current_client
+        server_name = st.session_state.get("current_server_name", "Unknown")
+        logger.info("Fetching database metadata for '%s' (engine: %s)...", server_name, getattr(client, "engine", "unknown"))
+        t0 = time.time()
         
         tables = client.get_tables(include_all=True, include_size=False)
         views = client.get_views(include_all=True)
         functions = client.get_functions(include_all=True)
         roles = client.get_roles(include_groups=False)
         sessions = client.show_sessions(include_all=True)
+        
+        elapsed = time.time() - t0
+        logger.info("DB metadata loaded for '%s' in %.2fs (%d tables, %d views, %d functions, %d roles, %d sessions).",
+                    server_name, elapsed, len(tables), len(views), len(functions), len(roles), len(sessions))
         
         return {
             "tables": tables,
@@ -440,8 +492,10 @@ class DBAnalyticsUI:
             st.warning("⚠️ No connected DB client. Please select a server in the sidebar.")
             return
         
-        # Get and store DB metadata in session state
-        st.session_state.db_metadatas = self._get_db_metadatas()
+        # Get and store DB metadata in session state (cached across widget reruns)
+        if not st.session_state.get("db_metadatas"):
+            with st.spinner("Fetching database metadata..."):
+                st.session_state.db_metadatas = self._get_db_metadatas()
         
         tabs = st.tabs([
             "🏠 DB Summary", 
@@ -516,6 +570,8 @@ class DBAnalyticsUI:
             db_pass = st.text_input("Password", type="password")
             
             if st.button("Connect to DB", type="primary", width='stretch'):
+                logger.info("Initiating connection to DB '%s' on %s:%s (engine: %s, user: %s)...",
+                            selected_database_name, db_host, db_port, db_engine, db_user)
                 try:
                     # Setup client
                     client = db.Client(
@@ -532,6 +588,13 @@ class DBAnalyticsUI:
                     st.session_state.etl = dbi.ETL(st.session_state.current_client)
                     
                     st.session_state.current_server_name = selected_database_name
+                    # Invalidate previous DB metadata and cached previews
+                    st.session_state.db_metadatas = {}
+                    st.session_state.table_preview_df = None
+                    st.session_state.table_preview_name = None
+                    st.session_state.active_sessions_df = None
+                    
+                    logger.info("Successfully connected to DB '%s'", selected_database_name)
                     st.success(f"Connected to {selected_database_name}")
                     
                     # Active Module
@@ -539,8 +602,8 @@ class DBAnalyticsUI:
                     
                     st.rerun()
                 except Exception as e:
+                    logger.error("Failed to connect to DB '%s': %s", selected_database_name, e, exc_info=True)
                     st.error(f"Failed to connect : {e}")
-                    print(e)
 
         st.markdown("---")
     #################################################################################################################################
@@ -573,6 +636,7 @@ class DBAnalyticsUI:
             airflow_pass = st.text_input("Airflow Password", type="password")
             
             if st.button("Connect to Airflow", width='stretch'):
+                logger.info("Initiating connection to Airflow instance '%s' at %s...", selected_airflow_name, airflow_url)
                 try:
                     # Setup client
                     airflow = AirflowRESTAPI(
@@ -583,6 +647,14 @@ class DBAnalyticsUI:
                     )
                     st.session_state.current_airflow = airflow
                     st.session_state.current_airflow_name = selected_airflow_name
+                    # Invalidate previous Airflow caches
+                    st.session_state.airflow_dags_all = None
+                    st.session_state.airflow_dags_active = None
+                    st.session_state.selected_dag_details = None
+                    st.session_state.selected_dag_tasks = None
+                    st.session_state.selected_dag_name = None
+                    
+                    logger.info("Successfully connected to Airflow instance '%s'", selected_airflow_name)
                     st.success(f"Connected to {selected_airflow_name}")
                     
                     # Active Module
@@ -590,8 +662,8 @@ class DBAnalyticsUI:
                     
                     st.rerun()
                 except Exception as e:
+                    logger.error("Failed to connect to Airflow '%s': %s", selected_airflow_name, e, exc_info=True)
                     st.error(f"Failed to connect : {e}")
-                    print(e)
 
         st.markdown("---")
     #################################################################################################################################
@@ -660,7 +732,7 @@ class DBAnalyticsUI:
         """
         
         if session_state["run_custom"]:
-            print("Running custom function")
+            logger.info("Executing custom pipeline target: '%s'", selected_pipeline)
             pipelines = selected_pipeline.split(";")
             if len(pipelines) == 1:
                 pipeline_type = "single"
@@ -672,37 +744,46 @@ class DBAnalyticsUI:
             pipeline = session_state["pipelines"][selected_pipeline]
             pipeline_type = pipeline["pipeline_type"]
             pipeline_functions = pipeline["pipeline_functions"]
- 
-        duration = datetime.datetime.now()
-        if pipeline_type == "single":
-            session_state["etl"].run(
-                function=pipeline_functions[0],
-                mode=mode,
-                start_date=start_date,
-                stop_date=stop_date,
-                freq=freq,
-                reverse=reverse,
-                pause=pause,
-                retries=retries,
-                streamlit=streamlit
-            )
-        elif pipeline_type == "multiple":
-            session_state["etl"].run_multiple(
-                functions=pipeline_functions,
-                mode=mode,
-                start_date=start_date,
-                stop_date=stop_date,
-                freq=freq,
-                reverse=reverse,
-                pause=pause,
-                retries=retries,
-                streamlit=streamlit
-            )
-        else:
-            raise NotImplementedError("Pipeline type not supported.")
+            logger.info("Executing predefined pipeline: '%s' (type: %s)", selected_pipeline, pipeline_type)
 
-        duration = datetime.datetime.now() - duration
+        logger.info("Pipeline parameters -> Mode: %s | Start: %s | Stop: %s | Freq: %s | Reverse: %s | Pause: %ss | Retries: %s",
+                    mode, start_date, stop_date, freq, reverse, pause, retries)
+        t_start = datetime.datetime.now()
+        
+        try:
+            if pipeline_type == "single":
+                session_state["etl"].run(
+                    function=pipeline_functions[0],
+                    mode=mode,
+                    start_date=start_date,
+                    stop_date=stop_date,
+                    freq=freq,
+                    reverse=reverse,
+                    pause=pause,
+                    retries=retries,
+                    streamlit=streamlit
+                )
+            elif pipeline_type == "multiple":
+                session_state["etl"].run_multiple(
+                    functions=pipeline_functions,
+                    mode=mode,
+                    start_date=start_date,
+                    stop_date=stop_date,
+                    freq=freq,
+                    reverse=reverse,
+                    pause=pause,
+                    retries=retries,
+                    streamlit=streamlit
+                )
+            else:
+                raise NotImplementedError("Pipeline type not supported.")
+        except Exception as e:
+            logger.error("Pipeline execution failed for '%s': %s", selected_pipeline, e, exc_info=True)
+            raise e
+
+        duration = datetime.datetime.now() - t_start
         result = f"✅ Pipeline: {selected_pipeline} | Total duration: {duration}"
+        logger.info("Pipeline completed successfully -> %s", result)
         
         if mail_notification and self.mail_enabled:
             try:
@@ -726,7 +807,7 @@ class DBAnalyticsUI:
                     to_addresses=self.email_destinator,
                 )
             except Exception as e:
-                print(f"Failed to send email notification: {e}")
+                logger.error("Failed to send execution email notification: %s", e, exc_info=True)
         return result
     
     def render_export_button(self, df: pd.DataFrame, table: str = None):
@@ -752,7 +833,9 @@ class DBAnalyticsUI:
             buffer = io.StringIO()
             df.to_csv(buffer, index=False, sep=';', encoding='utf-8')
             csv_data = buffer.getvalue()
+            logger.info("Prepared CSV export for table '%s' (%d rows, %d bytes) -> %s", table or "custom", len(df), len(csv_data), filename_csv)
         except Exception as e:
+            logger.error("Failed to generate CSV export for table '%s': %s", table, e, exc_info=True)
             st.error(f"Failed to generate CSV export: {e}")
             return
         
@@ -771,11 +854,23 @@ class DBAnalyticsUI:
     #################################################################################################################################
     # Database Management Pages
     #################################################################################################################################
+    @st.fragment
     def db_page_summary(self):
         """
         Database data summary dashboard interface.
         """
-        st.header("DB Summary 🏠")
+        col_title, col_ref = st.columns([3, 1])
+        with col_title:
+            st.header("DB Summary 🏠")
+        with col_ref:
+            if st.button("🔄 Refresh Summary", width='stretch'):
+                logger.info("User triggered manual refresh of DB Summary.")
+                with st.spinner("Refreshing database metadata..."):
+                    st.session_state.db_metadatas = self._get_db_metadatas()
+                st.toast("Database summary successfully refreshed!", icon="✅")
+                st.balloons()
+                st.rerun()
+                
         st.markdown("---")
         client = st.session_state.current_client
         
@@ -839,7 +934,7 @@ class DBAnalyticsUI:
         })
         
         with col_ch1:
-            counts_schema = tables["schemaname"].value_counts()
+            counts_schema = tables["schemaname"].value_counts().head(10)
             fig1, ax1 = plt.subplots(figsize=(5, 3.8), facecolor='none')
             ax1.set_facecolor('none')
             bars1 = ax1.barh(counts_schema.index, counts_schema.values, color='#1f77b4')
@@ -882,11 +977,8 @@ class DBAnalyticsUI:
         # =====================================================================
         st.markdown("---")
         st.dataframe(tables, width='stretch', hide_index=True)
-        
-        if st.button("Update DB Summary", type="primary", width='stretch'):
-            st.balloons()
-            st.rerun()
     
+    @st.fragment
     def db_page_execution(self):
         """
         Execution interface for custom or predefined functions and procedures.
@@ -898,13 +990,14 @@ class DBAnalyticsUI:
         # =====================================================================
         # 1. PIPELINE & ENGINE SELECTION
         # =====================================================================
-        col_etl, col_mode, col_notify, col_input = st.columns(4)
+        col_etl, col_mode, col_notify = st.columns(3)
         
         with col_etl:
             options = ["Custom", "Predefined Pipelines", "Database Procedures", "Database Functions"]
             type_etl = st.selectbox(
                 "ETL Type", 
-                options=options if client.engine != 'mssql' else options[:-1]
+                options=options if client.engine != 'mssql' else options[:-1],
+                key="execution_type_etl"
             )
             st.session_state.run_custom = (type_etl != "Predefined Pipelines")
             
@@ -914,45 +1007,24 @@ class DBAnalyticsUI:
                 "Object Type",
                 options=["Function", "Procedure"],
                 horizontal=True,
-                disabled=(type_etl != "Custom" or client.engine == 'mssql')
+                disabled=(type_etl != "Custom" or client.engine == 'mssql'),
+                key="execution_object_mode"
             ).lower()
             
         with col_notify:
             # Clean layout for notification toggles without redundant checkbox logic
-            mail_notification = st.checkbox("Activate Email Notification", value=False, disabled=self.mail_enabled is None or self.email_destinator == [])
+            mail_notification = st.checkbox(
+                "Activate Email Notification", 
+                value=False, 
+                disabled=self.mail_enabled is None or self.email_destinator == [],
+                key="execution_mail_notification"
+            )
             # Run in background option only for custom mode
             run_background = st.checkbox(
                 "Run in Background", 
                 value=False,
-                # disabled=(type_etl == "Custom")
+                key="execution_run_background"
             )
-            
-        with col_input:
-            # Contextual field rendering based on chosen ETL type
-            if type_etl == "Custom":
-                selected_pipeline = st.text_input(
-                    "Function/Procedure",
-                    placeholder="e.g., bibox.fn_generate_report",
-                    help="Use a semicolon (;) to separate multiple entries"
-                )
-            elif type_etl == "Database Functions":
-                mode = "function"  # Force mode to function for this selection
-                functions_df = st.session_state.db_metadatas["functions"]
-                functions_df = functions_df[functions_df['type'] == mode]
-                functions_list = functions_df['full_functionname'].unique()
-                selected_pipeline = st.selectbox("Function", list(functions_list))
-            elif type_etl == "Database Procedures":
-                mode = "procedure"  # Force mode to procedure for this selection
-                functions_df = st.session_state.db_metadatas["functions"]
-                functions_df = functions_df[functions_df['type'] == mode]
-                functions_list = functions_df['full_functionname'].unique()
-                selected_pipeline = st.selectbox("Procedure", list(functions_list))
-            else: # Predefined Pipelines
-                selected_pipeline = st.selectbox("Pipeline", list(st.session_state.pipelines.keys()))
-            
-            # Force mode to procedure for MSSQL since functions are not supported in this implementation
-            if client.engine == 'mssql':
-                mode = "procedure"
 
         st.markdown("---")
 
@@ -960,20 +1032,60 @@ class DBAnalyticsUI:
         # 2. EXECUTION PARAMETERS FORM
         # =====================================================================
         with st.form("run_pipeline_form", clear_on_submit=False, border=False):
+            # Target pipeline/function selection inside the form:
+            # Selecting or typing a value here will NEVER trigger a rerun or restart the app!
+            if type_etl == "Custom":
+                selected_pipeline = st.text_input(
+                    "Function/Procedure",
+                    placeholder="e.g., bibox.fn_generate_report",
+                    help="Use a semicolon (;) to separate multiple entries",
+                    key="execution_custom_pipeline"
+                )
+            elif type_etl == "Database Functions":
+                mode = "function"  # Force mode to function for this selection
+                functions_df = st.session_state.db_metadatas["functions"]
+                functions_df = functions_df[functions_df['type'] == mode]
+                functions_list = functions_df['full_functionname'].unique()
+                selected_pipeline = st.selectbox(
+                    "Function", 
+                    list(functions_list),
+                    key="execution_db_function"
+                )
+            elif type_etl == "Database Procedures":
+                mode = "procedure"  # Force mode to procedure for this selection
+                functions_df = st.session_state.db_metadatas["functions"]
+                functions_df = functions_df[functions_df['type'] == mode]
+                functions_list = functions_df['full_functionname'].unique()
+                selected_pipeline = st.selectbox(
+                    "Procedure", 
+                    list(functions_list),
+                    key="execution_db_procedure"
+                )
+            else:  # Predefined Pipelines
+                selected_pipeline = st.selectbox(
+                    "Pipeline", 
+                    list(st.session_state.pipelines.keys()),
+                    key="execution_predefined_pipeline"
+                )
+            
+            # Force mode to procedure for MSSQL since functions are not supported in this implementation
+            if client.engine == 'mssql':
+                mode = "procedure"
+
             col1, col2, col3 = st.columns(3)
             
             with col1:
-                start_date = st.date_input("Start Date")
-                direction = st.selectbox("Execution Order", ["Normal", "Reverse"])
+                start_date = st.date_input("Start Date", key="exec_start_date")
+                direction = st.selectbox("Execution Order", ["Normal", "Reverse"], key="exec_direction")
                 
             with col2:
-                stop_date = st.date_input("Stop Date")
-                pause = st.number_input("Pause (seconds)", min_value=0, value=0)
+                stop_date = st.date_input("Stop Date", key="exec_stop_date")
+                pause = st.number_input("Pause (seconds)", min_value=0, value=0, key="exec_pause")
                 
             with col3:
-                freq_label = st.selectbox("Frequency", list(db.utils.FREQ.keys()))
+                freq_label = st.selectbox("Frequency", list(db.utils.FREQ.keys()), key="exec_freq")
                 freq = db.utils.FREQ[freq_label]
-                retries = st.number_input("Retries", min_value=0, max_value=3, value=0)
+                retries = st.number_input("Retries", min_value=0, max_value=3, value=0, key="exec_retries")
 
             submit_execution = st.form_submit_button("Run Pipeline", type="primary", width='stretch')
 
@@ -982,19 +1094,21 @@ class DBAnalyticsUI:
         # =====================================================================
         if submit_execution:
             if (not selected_pipeline) or (not selected_pipeline.strip()):
+                logger.warning("Pipeline execution aborted: no target function/procedure specified.")
                 st.error("Validation Error: Please specify the name of the target function or procedure.")
                 return
 
             st.markdown("---")
             reverse_order = (direction == "Reverse")
+            logger.info("Submitting pipeline execution for '%s' (background: %s, reverse: %s, freq: %s)",
+                        selected_pipeline.strip(), run_background, reverse_order, freq_label)
             
             # Copy state
             state_copy = dict(st.session_state)
     
             try:
                 # Run in background if custom and option selected
-                if run_background:# and type_etl == "Custom":
-                    # Run the process in a separate thread to avoid blocking the Streamlit interface
+                if run_background:
                     threading.Thread(target=self.process_function, kwargs={
                         "selected_pipeline": selected_pipeline.strip(),
                         "start_date": start_date,
@@ -1009,10 +1123,10 @@ class DBAnalyticsUI:
                         "streamlit": False
                     }).start()
                     
+                    logger.info("Pipeline '%s' launched in background thread.", selected_pipeline.strip())
+                    st.toast(f"Pipeline '{selected_pipeline.strip()}' launched in background!", icon="⚙️")
                     st.info("⚙️ Running in background. A notification will be sent upon completion. Check logs for progress.")
                 else:
-                    # Execution runner triggering the core processing function
-                    # print(f"Executing pipeline: {selected_pipeline} | Start: {start_date} | Stop: {stop_date} | Freq: {freq_label} | Reverse: {reverse_order} | Pause: {pause}s | Retries: {retries} | Mode: {mode} | Mail Notification: {mail_notification}")
                     result = self.process_function(
                         selected_pipeline.strip(),
                         start_date=start_date,
@@ -1027,26 +1141,42 @@ class DBAnalyticsUI:
                     )
 
                     # Successful execution display
+                    st.toast(f"Pipeline completed successfully!", icon="✅")
                     st.success(f"`Execution completed successfully ! | Result: {result}`")
-                
                     st.balloons()
                 
             except OperationalError as oe:
+                logger.error("OperationalError during pipeline execution for '%s': %s", selected_pipeline, oe, exc_info=True)
                 st.error(f"Operational Error encountered during execution: {oe}")
             except Exception as e:
+                logger.error("Unexpected error during pipeline execution for '%s': %s", selected_pipeline, e, exc_info=True)
                 st.error(f"An unexpected process error occurred: {e}")
                 #####################################################################################################################
 
+    @st.fragment
     def db_page_sessions(self):
         """
         Display and manage active database sessions.
         """
-        st.header("Current Sessions 🕵️")
+        col_title, col_ref = st.columns([3, 1])
+        with col_title:
+            st.header("Current Sessions 🕵️")
+        with col_ref:
+            refresh_sessions = st.button("🔄 Refresh Sessions", width='stretch')
+            
         client = st.session_state.current_client
         
         try:
-            # Fetch active sessions from the database client
-            sessions = client.show_sessions(include_all=False)
+            # Fetch active sessions if not already cached or upon manual refresh
+            if st.session_state.get("active_sessions_df") is None or refresh_sessions:
+                if refresh_sessions:
+                    logger.info("User triggered manual refresh of active DB sessions.")
+                with st.spinner("Fetching active sessions..."):
+                    st.session_state.active_sessions_df = client.show_sessions(include_all=False)
+                    if refresh_sessions:
+                        st.toast("Sessions list refreshed!", icon="✅")
+                    
+            sessions = st.session_state.active_sessions_df
             st.dataframe(sessions, width='stretch', hide_index=True)
             
             st.markdown("---")
@@ -1070,13 +1200,16 @@ class DBAnalyticsUI:
                     
                     if submit_kill:
                         target_pid = pid_to_kill
+                        logger.warning("Terminating active database session PID %s", target_pid)
+                        st.toast(f"Terminating PID {target_pid}...", icon="⚠️")
                         st.success(f"Signal successfully sent to PID {target_pid}")
                         
                         # Trigger target termination on the backend
                         client.cancel_query(target_pid)
+                        st.session_state.active_sessions_df = None
                         
                         # Wait for the database engine to apply changes before interface update
-                        time.sleep(10)
+                        time.sleep(2)
                         
                         # Force rerun to fetch a pristine session list and update the view
                         st.rerun()
@@ -1086,31 +1219,51 @@ class DBAnalyticsUI:
                 st.markdown('<div style="margin-bottom: 0.15rem;"><span style="font-size: 14px; margin-bottom: 0rem;">⚠️ Use with caution !</span></div>', unsafe_allow_html=True)
 
                 if st.button("🔥 Locked Sessions", type="primary", width='stretch'):
+                    logger.warning("Terminating ALL locked queries on the database.")
                     client.cancel_locked_queries()
+                    st.session_state.active_sessions_df = None
+                    st.toast("Locked sessions terminated!", icon="🔥")
                     st.warning("Locked Sessions Terminated.", width='stretch')
-                    time.sleep(2)
+                    time.sleep(1)
                     st.rerun()
 
                 if st.button("🛑 All Sessions", type="primary", width='stretch'):
+                    logger.warning("CRITICAL: Terminating ALL queries across the database.")
                     client.cancel_all_queries()
+                    st.session_state.active_sessions_df = None
+                    st.toast("All sessions terminated!", icon="🛑")
                     st.warning("All Sessions Terminated.", width='stretch')
-                    time.sleep(2)
+                    time.sleep(1)
                     st.rerun()
 
         except Exception as e:
+            logger.error("Unable to retrieve or manage database sessions: %s", e, exc_info=True)
             st.error(f"Unable to retrieve active database sessions: {e}")
 
+    @st.fragment
     def db_page_tables(self):
         """
         Exploration des tables, tailles et gestion basique.
         """
-        st.header("Tables Management 📂")
+        col_title, col_ref = st.columns([3, 1])
+        with col_title:
+            st.header("Tables Management 📂")
+        with col_ref:
+            refresh_tables = st.button("🔄 Refresh Tables", width='stretch')
+            
         client = st.session_state.current_client
         
-        tables = st.session_state.db_metadatas["tables"]
-        click_on_preview = False
-        
         try:
+            if refresh_tables or not st.session_state.get("db_metadatas"):
+                logger.info("Refreshing database tables metadata...")
+                with st.spinner("Refreshing tables metadata..."):
+                    st.session_state.db_metadatas = self._get_db_metadatas()
+                    st.session_state.table_preview_df = None
+                    st.session_state.table_preview_name = None
+                    if refresh_tables:
+                        st.toast("Tables metadata refreshed", icon="🔄")
+                    
+            tables = st.session_state.db_metadatas["tables"]
             st.dataframe(tables, width='stretch', hide_index=True)
             
             st.markdown("---")
@@ -1122,40 +1275,78 @@ class DBAnalyticsUI:
                 with st.form("preview_table", clear_on_submit=False, border=False):
                     nb_rows = st.number_input("Number of rows to preview", min_value=10, max_value=1000, value=100, step=10)
                     if st.form_submit_button("👀 Show Preview", width='stretch'):
-                        click_on_preview = True
-                        df_preview = client.sample_table(selected_table, nb_rows)
+                        logger.info("Sampling %d rows from table '%s'", nb_rows, selected_table)
+                        st.toast(f"Sampling {nb_rows} rows from {selected_table}...", icon="👀")
+                        with st.spinner("Sampling table..."):
+                            st.session_state.table_preview_df = client.sample_table(selected_table, nb_rows)
+                            st.session_state.table_preview_name = selected_table
             
             with c2:
                 with st.form("rename_table", clear_on_submit=False, border=False):
                     new_name = st.text_input("Rename Table", placeholder="Enter new name")
                     if st.form_submit_button("📝 Rename", width='stretch'):
+                        logger.warning("Renaming table '%s' to '%s'", selected_table, new_name)
                         client.execute(f"ALTER TABLE {selected_table} RENAME TO {new_name}")
+                        logger.info("Table '%s' renamed successfully to '%s'", selected_table, new_name)
+                        st.session_state.db_metadatas = None
+                        st.session_state.table_preview_df = None
+                        st.session_state.table_preview_name = None
+                        st.toast(f"Table renamed to {new_name}", icon="✅")
                         st.success(f"Table renamed to {new_name}.")
+                        time.sleep(1)
+                        st.rerun()
 
             with c3:
                 with st.form("change_schema", clear_on_submit=False, border=False):
                     new_schema = st.selectbox("Select the schema", tables['schemaname'].unique())
                     if st.form_submit_button("📝 Change Schema", width='stretch'):
+                        logger.warning("Moving table '%s' to schema '%s'", selected_table, new_schema)
                         client.execute(f"ALTER TABLE {selected_table} SET SCHEMA {new_schema}")
+                        logger.info("Table '%s' moved successfully to schema '%s'", selected_table, new_schema)
+                        st.session_state.db_metadatas = None
+                        st.session_state.table_preview_df = None
+                        st.session_state.table_preview_name = None
+                        st.toast(f"Table moved to schema {new_schema}", icon="✅")
                         st.success(f"Table moved to schema {new_schema}.")
+                        time.sleep(1)
+                        st.rerun()
 
             with c4:
                 st.markdown('<div style="margin-bottom: 0.15rem;"><span style="font-size: 14px; margin-bottom: 0rem;">⚠️ Use with caution !</span></div>', unsafe_allow_html=True)
                 if st.button("🗑️ Truncate Table", type="primary", width='stretch'):
+                    logger.warning("Truncating table '%s'", selected_table)
                     client.execute(f"TRUNCATE {selected_table}")
+                    logger.info("Table '%s' truncated successfully", selected_table)
+                    st.session_state.db_metadatas = None
+                    st.session_state.table_preview_df = None
+                    st.session_state.table_preview_name = None
+                    st.toast(f"Table {selected_table} truncated", icon="⚠️")
                     st.warning(f"Table {selected_table} truncated.")
+                    time.sleep(1)
+                    st.rerun()
 
                 if st.button("🗑️ Remove Table", type="primary", width='stretch'):
+                    logger.warning("Dropping table '%s'", selected_table)
                     client.execute(f"DROP TABLE {selected_table}")
+                    logger.info("Table '%s' dropped successfully", selected_table)
+                    st.session_state.db_metadatas = None
+                    st.session_state.table_preview_df = None
+                    st.session_state.table_preview_name = None
+                    st.toast(f"Table {selected_table} deleted", icon="🗑️")
                     st.error(f"Table {selected_table} deleted.")
+                    time.sleep(1)
+                    st.rerun()
             
-            if click_on_preview:
-                st.dataframe(df_preview, width='stretch', hide_index=True)
-                click_on_preview = False
+            # Persistent table preview (survives subsequent reruns when changing other filters)
+            if st.session_state.get("table_preview_df") is not None:
+                st.markdown(f"### Preview : `{st.session_state.get('table_preview_name', '')}`")
+                st.dataframe(st.session_state.table_preview_df, width='stretch', hide_index=True)
 
         except Exception as e:
+            logger.error("Error accessing or modifying tables: %s", e, exc_info=True)
             st.error(f"Erreur d'accès aux tables : {e}")
     
+    @st.fragment
     def db_page_migration(self):
         """
         Displays the data migration page for uploading and managing data files.
@@ -1214,6 +1405,7 @@ class DBAnalyticsUI:
                 #####################################################################################################################
                 if st.button("Preview"):
                     try:
+                        logger.info("Generating upload preview for file '%s'...", file.name)
                         if file and file.name.endswith(".csv"):
                             preview_df = pd.read_csv(file, sep=separator, decimal=decimal)
                         else:
@@ -1222,7 +1414,10 @@ class DBAnalyticsUI:
                         # Update cache
                         st.session_state[cached_upload_df_key] = preview_df
                         st.session_state[cached_upload_filename_key] = file.name
+                        logger.info("Upload preview generated for '%s' (%d rows, %d cols)", file.name, len(preview_df), len(preview_df.columns))
+                        st.toast(f"Preview loaded: {len(preview_df)} rows", icon="📄")
                     except Exception as e:
+                        logger.error("Failed to generate preview for '%s': %s", file.name, e, exc_info=True)
                         st.error(e, width='stretch')
                 #####################################################################################################################
                 
@@ -1241,8 +1436,10 @@ class DBAnalyticsUI:
                             st.error("Please enter a valid destination table.")
                         else:
                             try:
+                                logger.info("Uploading data to '%s' (%d rows)...", destination_table, len(upload_file_preview))
+                                st.toast(f"Uploading data to {destination_table}...", icon="⏳")
+                                t_start = time.time()
                                 with st.spinner("Loading data into database..."):
-                                    print(f"Uploading data to {destination_table}...")
                                     db.utils.dataframe_to_db(
                                         dataframe=upload_file_preview,
                                         db_client=client,
@@ -1250,12 +1447,16 @@ class DBAnalyticsUI:
                                         if_exists="replace", ## Ensure table is truncated if needed
                                         chunksize=50000
                                     )
-                                print(f"Data insert to {destination_table}...")
+                                elapsed = time.time() - t_start
+                                logger.info("Data successfully loaded into '%s' in %.2fs", destination_table, elapsed)
                                 st.success(f"Data insert to {destination_table}", width='stretch')
+                                st.toast(f"Inserted into {destination_table} in {elapsed:.1f}s", icon="✅")
                                 
                                 st.session_state.pop(cached_upload_df_key, None)
                                 st.session_state.pop(cached_upload_filename_key, None)
+                                st.session_state.db_metadatas = None  # Invalidate DB metadata cache so new table appears in inventory
                             except Exception as e:
+                                logger.error("Database insertion failed for '%s': %s", destination_table, e, exc_info=True)
                                 st.error(f"Database insertion failed: {e}")
 
             file_ok = False
@@ -1291,13 +1492,17 @@ class DBAnalyticsUI:
             # Execute table extraction
             if st.button("Preview table", width='content'):
                 try:
+                    logger.info("Fetching export preview for table '%s'...", selected_table)
                     sql_query = f"SELECT * FROM {selected_table}"
                     df_preview = client.read_sql(sql_query)
                     
                     # Store the complete pulled dataframe and current active table name inside session state
                     st.session_state[cached_df_key] = df_preview
                     st.session_state[cached_table_key] = selected_table
+                    logger.info("Export preview retrieved for '%s' (%d rows)", selected_table, len(df_preview))
+                    st.toast(f"Loaded {len(df_preview)} rows for {selected_table}", icon="👀")
                 except Exception as e:
+                    logger.error("Failed to fetch export preview for '%s': %s", selected_table, e, exc_info=True)
                     st.error(f"Failed to fetch preview: {e}")
 
             # Safe rendering from cache (Crucial: prevents crash during download triggers!)
@@ -1311,6 +1516,7 @@ class DBAnalyticsUI:
                 self.render_export_button(df_preview_cached, selected_table)
         #############################################################################################################################
 
+    @st.fragment
     def db_page_query_console(self):
         """
         Exploration of tables, query execution, and secure in-memory caching.
@@ -1341,13 +1547,19 @@ LIMIT 100""",
         if st.button("Run query", type="primary", width='content'):
             try:
                 # Execute query and pull results
+                logger.info("Executing custom SQL query (first 200 chars): %s", query.strip()[:200])
+                t_start = time.time()
                 raw_df = client.read_sql(query)
+                elapsed = time.time() - t_start
                 
                 # Cache the full DataFrame for download, but only preview a subset if needed
                 st.session_state.query_result_df_cached = raw_df
                 st.session_state.last_executed_query = query
+                logger.info("Query executed successfully: %d rows returned in %.2fs", len(raw_df), elapsed)
+                st.toast(f"Query returned {len(raw_df)} rows ({elapsed:.2f}s)", icon="✅")
                 
             except Exception as e:
+                logger.error("Custom query execution failed: %s", e, exc_info=True)
                 st.session_state.query_result_df_cached = None
                 st.session_state.last_executed_query = None
                 st.error(f"Query execution failed: {e}")
@@ -1367,22 +1579,36 @@ LIMIT 100""",
     #################################################################################################################################
     # Airflow Management Pages
     #################################################################################################################################
+    @st.fragment
     def airflow_page_summary(self):
         """
         Interface de résumé des données.
         """
-        st.header("Airflow Summary 🏠")
+        col_title, col_ref = st.columns([3, 1])
+        with col_title:
+            st.header("Airflow Summary 🏠")
+        with col_ref:
+            refresh_dags = st.button("🔄 Refresh DAGs", width='stretch')
+            
         airflow = st.session_state.current_airflow
             
         st.markdown("---")
         
-        dags = airflow.get_dags_list(include_all=True)
-        dags["owners"] = dags["owners"].astype(str)
-        dags["is_paused"] = dags["is_paused"].apply(lambda x: {True: "Paused", False: "Active"}.get(x, "Unknown"))
-        dags["folder"] = dags["fileloc"].apply(lambda x: x.split('/')[-2])
-        
-        try:        
-            by_owner, by_state, by_folder, = st.columns(3)
+        try:
+            if "airflow_dags_all" not in st.session_state or st.session_state.airflow_dags_all is None or refresh_dags:
+                logger.info("Fetching all DAGs from Airflow...")
+                with st.spinner("Fetching DAGs from Airflow..."):
+                    dags = airflow.get_dags_list(include_all=True)
+                    dags["owners"] = dags["owners"].astype(str)
+                    dags["is_paused"] = dags["is_paused"].apply(lambda x: {True: "Paused", False: "Active"}.get(x, "Unknown"))
+                    dags["folder"] = dags["fileloc"].apply(lambda x: x.split('/')[-2] if '/' in str(x) else str(x))
+                    st.session_state.airflow_dags_all = dags
+                    logger.info("Successfully fetched %d DAGs from Airflow", len(dags))
+                    if refresh_dags:
+                        st.toast(f"Retrieved {len(dags)} DAGs from Airflow", icon="🔄")
+            dags = st.session_state.airflow_dags_all
+
+            by_owner, by_state, by_folder = st.columns(3)
             with by_owner:
                 counts = dags["owners"].value_counts()
                 fig1, ax1 = plt.subplots(figsize=(5, 4))
@@ -1425,11 +1651,10 @@ LIMIT 100""",
             
             st.dataframe(dags, width='stretch', hide_index=True)
         except Exception as e:
+            logger.error("Failed to retrieve Airflow DAGs: %s", e, exc_info=True)
             st.error(f"Impossible de récupérer les DAGs : {e}")
-        
-        # if st.button("Refresh Airflow Summary", type="primary", width='stretch'):
-        #     pass
     
+    @st.fragment
     def airflow_page_execution(self):
         """
         Interface d'exécution de fonctions ou procédures.
@@ -1439,52 +1664,77 @@ LIMIT 100""",
             
         st.markdown("---")
         
-        dags = airflow.get_dags_list(include_all=False)
-        dags["owners"] = dags["owners"].astype(str)
-        dags["is_paused"] = dags["is_paused"].apply(lambda x: {True: "Paused", False: "Active"}.get(x, "Unknown"))
+        try:
+            if "airflow_dags_active" not in st.session_state or st.session_state.airflow_dags_active is None:
+                logger.info("Fetching active DAGs from Airflow...")
+                with st.spinner("Fetching active DAGs..."):
+                    dags = airflow.get_dags_list(include_all=False)
+                    dags["owners"] = dags["owners"].astype(str)
+                    dags["is_paused"] = dags["is_paused"].apply(lambda x: {True: "Paused", False: "Active"}.get(x, "Unknown"))
+                    dags["folder"] = dags["fileloc"].apply(lambda x: x.split('/')[-2] if '/' in str(x) else str(x))
+                    st.session_state.airflow_dags_active = dags
+                    logger.info("Successfully fetched %d active DAGs from Airflow", len(dags))
+            dags = st.session_state.airflow_dags_active
+
+            st.dataframe(dags, width='stretch', hide_index=True)
+
+            st.markdown("---")
             
-        dags["folder"] = dags["fileloc"].apply(lambda x: x.split('/')[-2])
+            dag_details, trigger_dag, run_task = st.columns(3)
+            
+            with dag_details:
+                selected_dag = st.selectbox("Choose a DAG to show", dags["dag_id"].unique(), key="dag_details_selectbox")
+                if st.button("Show details", type="secondary", width='stretch'):
+                    logger.info("Fetching details for Airflow DAG '%s'...", selected_dag)
+                    with st.spinner("Fetching DAG details..."):
+                        st.session_state.selected_dag_details = airflow.get_dag_details(selected_dag, include_tasks=False)
+                        st.session_state.selected_dag_tasks = airflow.get_dag_tasks(dag_id=selected_dag)
+                        st.session_state.selected_dag_name = selected_dag
+                        logger.info("Details and tasks loaded for Airflow DAG '%s'", selected_dag)
+                        st.toast(f"Details loaded for DAG {selected_dag}", icon="ℹ️")
+                
+                if st.session_state.get("selected_dag_name") == selected_dag and st.session_state.get("selected_dag_details") is not None:
+                    st.dataframe(st.session_state.selected_dag_details, width='stretch', hide_index=True)
+                    st.dataframe(st.session_state.selected_dag_tasks, width='stretch', hide_index=True)
 
-        st.dataframe(dags, width='stretch', hide_index=True)
+            with trigger_dag:
+                selected_dag_trig = st.selectbox("Choose a DAG to trigger", dags["dag_id"].unique(), key="dag_trigger_selectbox")
+                col1, col2 = st.columns(2)
+                with col1:
+                    start_date = st.date_input("Trigger Start Date", key="trig_start_date").strftime("%Y-%m-%d")
+                with col2:
+                    stop_date = st.date_input("Trigger Stop Date", key="trig_stop_date").strftime("%Y-%m-%d")
+                if st.button("Trigger", type="secondary", width='stretch'):
+                    logger.info("Triggering Airflow DAG '%s' (Start: %s, Stop: %s)...", selected_dag_trig, start_date, stop_date)
+                    st.toast(f"Triggering DAG {selected_dag_trig}...", icon="⏳")
+                    log = airflow.trigger_dag(dag_id=selected_dag_trig, start_date=start_date, end_date=stop_date)
+                    st.session_state.airflow_trigger_log = log
+                    logger.info("Airflow DAG '%s' triggered. Response: %s", selected_dag_trig, log)
+                    st.toast(f"DAG '{selected_dag_trig}' triggered successfully!", icon="🚀")
+                
+                if st.session_state.get("airflow_trigger_log"):
+                    st.json(st.session_state.airflow_trigger_log)
 
-        st.markdown("---")
-        
-        dag_details, trigger_dag, run_task, = st.columns(3)
-        
-        
-        with dag_details:
-            selected_dag = st.selectbox("Choose a DAG to show", dags["dag_id"].unique())
-            if st.button("Show details", type="secondary", width='stretch'):
-                details = airflow.get_dag_details(selected_dag, include_tasks=False)
-                st.dataframe(details, width='stretch', hide_index=True)
-                tasks = airflow.get_dag_tasks(dag_id=selected_dag)#.head(10)
-                st.dataframe(tasks, width='stretch', hide_index=True)
-
-        with trigger_dag:
-            selected_dag = st.selectbox("Choose a DAG to trigger", dags["dag_id"].unique())
-            col1, col2 = st.columns(2)
-            with col1:
-                start_date = st.date_input("Trigger Start Date").strftime("%Y-%m-%d")
-            with col2:
-                stop_date = st.date_input("Trigger Stop Date").strftime("%Y-%m-%d")
-            if st.button("Trigger", type="secondary", width='stretch'):
-                # start_date = (datetime.date.today() - datetime.timedelta(days=0)).strftime("%Y-%m-%d") # D-3
-                # end_date = (datetime.date.today() - datetime.timedelta(days=0)).strftime("%Y-%m-%d") # D-1
-                log = airflow.trigger_dag(dag_id=selected_dag, start_date=start_date, end_date=stop_date)
-                st.json(log)
-
-        with run_task:
-            selected_dag = st.selectbox("Choose a DAG to backfill", dags["dag_id"].unique())
-            col1, col2 = st.columns(2)
-            with col1:
-                start_date = st.date_input("Backfill Start Date").strftime("%Y-%m-%d")
-            with col2:
-                stop_date = st.date_input("Backfill Stop Date").strftime("%Y-%m-%d")
-            if st.button("Backfill", type="secondary", width='stretch'):
-                # start_date = (datetime.date.today() - datetime.timedelta(days=0)).strftime("%Y-%m-%d") # D-3
-                # end_date = (datetime.date.today() - datetime.timedelta(days=0)).strftime("%Y-%m-%d") # D-1
-                log = airflow.backfill_dag(dag_id=selected_dag, start_date=start_date, end_date=stop_date, reprocess_behavior="failed")
-                st.json(log)
+            with run_task:
+                selected_dag_bf = st.selectbox("Choose a DAG to backfill", dags["dag_id"].unique(), key="dag_backfill_selectbox")
+                col1, col2 = st.columns(2)
+                with col1:
+                    bf_start_date = st.date_input("Backfill Start Date", key="bf_start_date").strftime("%Y-%m-%d")
+                with col2:
+                    bf_stop_date = st.date_input("Backfill Stop Date", key="bf_stop_date").strftime("%Y-%m-%d")
+                if st.button("Backfill", type="secondary", width='stretch'):
+                    logger.info("Triggering backfill for Airflow DAG '%s' (Start: %s, Stop: %s)...", selected_dag_bf, bf_start_date, bf_stop_date)
+                    st.toast(f"Triggering backfill for DAG {selected_dag_bf}...", icon="⏳")
+                    log = airflow.backfill_dag(dag_id=selected_dag_bf, start_date=bf_start_date, end_date=bf_stop_date, reprocess_behavior="failed")
+                    st.session_state.airflow_backfill_log = log
+                    logger.info("Airflow DAG '%s' backfill triggered. Response: %s", selected_dag_bf, log)
+                    st.toast(f"DAG '{selected_dag_bf}' backfill submitted!", icon="⚡")
+                
+                if st.session_state.get("airflow_backfill_log"):
+                    st.json(st.session_state.airflow_backfill_log)
+        except Exception as e:
+            logger.error("Error in Airflow execution: %s", e, exc_info=True)
+            st.error(f"Error in Airflow execution: {e}")
     #################################################################################################################################
 #####################################################################################################################################
 
