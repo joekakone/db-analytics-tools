@@ -32,7 +32,6 @@ setup(
         "statsmodels>=0.13.5",
         "requests>=2.32.3",
         "openpyxl>=3.1.5",
-        "python-crontab>=3.1.0",
         "apache-airflow>=3.1.0",
     ],
     python_requires=">=3.10",
