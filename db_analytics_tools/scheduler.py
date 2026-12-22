@@ -19,14 +19,9 @@ import pandas as pd
 
 
 #####################################################################################################
-# Set up logging configuration
+# Logging: a library only creates its logger; the application configures handlers and levels
 #####################################################################################################
-logging.basicConfig(
-    level=logging.WARNING,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    force=True
-)
-logger = logging.getLogger("CronManager")
+logger = logging.getLogger(__name__)
 #####################################################################################################
 
 
