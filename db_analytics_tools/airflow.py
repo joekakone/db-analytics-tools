@@ -620,15 +620,16 @@ def bulk_insert_dataframe_db_to_db(table, rundt, source_connection_id, destinati
         uniques = source_connection_id.get_pandas_df(uniques_sql)
         uniques = uniques[table['stratify']].tolist()
 
+        # Delete existing data once, before loading the strata: deleting inside the loop
+        # removed the strata loaded by the previous iterations.
+        print("Delete existing data")
+        destination_connection_id.run(dest_query)
+
         for i, v in enumerate(uniques):
             src_query_sub = f"select * from ({src_query}) foo where {table['stratify']} = '{v}'"
             print(src_query_sub)
             df = source_connection_id.get_pandas_df(src_query_sub)
-            
-            # Delete existing data
-            print("Delete existing data")
-            destination_connection_id.run(dest_query)
-    
+
             # Insert data
             df.to_sql(
                 name=table['dest_table'].split(".")[1],
