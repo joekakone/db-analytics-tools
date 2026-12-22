@@ -27,7 +27,7 @@ setup(
         "pyodbc>=5.1.0",
         "pandas>=2.2.1",
         "SQLAlchemy>=2.0.29",
-        "streamlit>=1.32.2",
+        "streamlit>=1.49.0",
         "matplotlib>=3.4.3",
         "statsmodels>=0.13.5",
         "requests>=2.32.3",
