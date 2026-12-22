@@ -137,6 +137,10 @@ class Client:
     def generate_uri(self):
         """
         Generate a connection URI based on the provided parameters.
+
+        Also opens the SQLAlchemy connection used for chunked reads (`self._sa_conn`).
+        It is kept separate from `self.conn`, which is the DBAPI connection used by
+        execute(), grant() and revoke().
         """
         password = urllib.parse.quote(self.password)
         
@@ -144,7 +148,7 @@ class Client:
             self.uri = f"postgresql+psycopg2://{self.username}:{password}@{self.host}:{self.port}/{self.database}"
             
             engine = create_engine(self.uri)
-            self.conn = engine.connect().execution_options(stream_results=True)
+            self._sa_conn = engine.connect().execution_options(stream_results=True)
 
         elif self.engine == "mssql":
             uri = f"mssql+pyodbc://{self.username}:{password}@{self.host}:{self.port}/{self.database}"
@@ -156,7 +160,7 @@ class Client:
                     "TrustServerCertificate": "yes"
                 }
             )
-            self.conn = engine.connect().execution_options(stream_results=True)
+            self._sa_conn = engine.connect().execution_options(stream_results=True)
             self.uri = engine
         else:
             raise NotImplementedError("Engine not supported")
@@ -193,7 +197,7 @@ class Client:
         start_time = datetime.datetime.now()
 
         if chunksize:
-            dataframe = pd.read_sql(sql=text(query), con=self.conn, chunksize=chunksize)
+            dataframe = pd.read_sql(sql=text(query), con=self._sa_conn, chunksize=chunksize)
         else:
             dataframe = pd.read_sql(sql=query, con=self.uri)
         duration = datetime.datetime.now() - start_time
