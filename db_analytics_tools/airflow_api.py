@@ -511,6 +511,33 @@ def extract_table_to_csv(table, connection_id):
     df.to_csv(table["dest_filename"], index=False, sep=table["sep"])
 
 
+def _sql_date(rundt):
+    """
+    Return the run date as 'YYYY-MM-DD'. It is written into the queries, so anything else is refused.
+
+    :param rundt: A date, a datetime, or a string such as '2026-01-31' or '2026-01-31 00:00:00'.
+    :raises ValueError: If rundt is not a date.
+    """
+    if isinstance(rundt, datetime.datetime):
+        return rundt.date().isoformat()
+    if isinstance(rundt, datetime.date):
+        return rundt.isoformat()
+    try:
+        return datetime.datetime.fromisoformat(str(rundt).strip()).date().isoformat()
+    except ValueError:
+        raise ValueError(f"Invalid run date {rundt!r}: expected a date such as '2026-01-31'.") from None
+
+
+def _stratum_filter(column, value):
+    """
+    SQL condition selecting one stratum: `column = 'value'` with quotes doubled, or `column is null`
+    (rows whose stratify column is NULL were never loaded by `= 'nan'` / `= 'None'`).
+    """
+    if value is None or (not isinstance(value, (list, tuple, dict)) and pd.isna(value)):
+        return f"{column} is null"
+    return f"{column} = '" + str(value).replace("'", "''") + "'"
+
+
 def bulk_insert_dataframe(table, rundt, source_connection_id, destination_connection_id, mount_base_dir, win_base_dir, na_rep="", rollback_days=0):
     """
     Bulk insert data from source to destination database table using a temporary CSV file.
@@ -525,6 +552,8 @@ def bulk_insert_dataframe(table, rundt, source_connection_id, destination_connec
     :param rollback_days: Number of days to roll back for monthly data extraction.
     """    
     
+    rundt = _sql_date(rundt)
+
     # Build Queries
     print(f"\nTable : {table['src_table']} -> {table['dest_table']}")
     if table["operation"] == "replace":
@@ -549,7 +578,7 @@ def bulk_insert_dataframe(table, rundt, source_connection_id, destination_connec
         uniques = uniques[table['stratify']].tolist()
 
         for i, v in enumerate(uniques):
-            src_query_sub = f"select * from ({src_query}) foo where {table['stratify']} = '{v}'"
+            src_query_sub = f"select * from ({src_query}) foo where {_stratum_filter(table['stratify'], v)}"
             print(src_query_sub)
             df = source_connection_id.get_pandas_df(src_query_sub)
 
@@ -606,6 +635,8 @@ def bulk_insert_dataframe_db_to_db(table, rundt, source_connection_id, destinati
     :param destination_connection_id: Destination database client.
     :param chunksize: Number of rows per batch to insert.
     """
+    rundt = _sql_date(rundt)
+
     # Build Queries
     print(f"\nTable : {table['src_table']} -> {table['dest_table']}")
     if table["operation"] == "replace":
@@ -633,7 +664,7 @@ def bulk_insert_dataframe_db_to_db(table, rundt, source_connection_id, destinati
         destination_connection_id.run(dest_query)
 
         for i, v in enumerate(uniques):
-            src_query_sub = f"select * from ({src_query}) foo where {table['stratify']} = '{v}'"
+            src_query_sub = f"select * from ({src_query}) foo where {_stratum_filter(table['stratify'], v)}"
             print(src_query_sub)
             df = source_connection_id.get_pandas_df(src_query_sub)
 
