@@ -63,3 +63,25 @@ def test_grant_all(make_client):
     client.grant("sales.orders", "bob", "all")
 
     assert client.cursor.queries == ["grant all privileges on sales.orders to bob;"]
+
+
+@pytest.mark.parametrize("engine", ["postgres", "greenplum"])
+def test_cancel_all_queries_spares_the_current_postgres_session(make_client, engine):
+    client = make_client(engine)
+
+    client.cancel_all_queries()
+
+    (query,) = client.cursor.queries
+    assert "pg_terminate_backend(pid)" in query
+    assert "pid <> pg_backend_pid()" in query
+
+
+def test_cancel_all_queries_mssql_kills_each_session_but_the_current_one(make_client):
+    client = make_client("mssql")
+
+    client.cancel_all_queries()
+
+    (query,) = client.cursor.queries
+    assert "kill (select" not in query.lower()  # KILL does not accept a subquery
+    assert "session_id <> @@SPID" in query
+    assert "EXEC sp_executesql @kill" in query

@@ -761,14 +761,26 @@ class Client:
 
     def cancel_all_queries(self, verbose=0):
         """
-        Cancel all running queries.
+        Cancel all running queries of the current user, except the session running this command.
 
         :param verbose: If set to 1, print the execution time.
         """
         if self.engine in ("postgres", "greenplum"):
-            query = "select pg_terminate_backend(pid) from pg_catalog.pg_stat_activity where usename = current_user;"
+            # Exclude the current backend: terminating it would abort this very command.
+            query = (
+                "select pg_terminate_backend(pid) from pg_catalog.pg_stat_activity "
+                "where usename = current_user and pid <> pg_backend_pid();"
+            )
         elif self.engine == "mssql":
-            query = "kill (select session_id from sys.dm_exec_sessions where login_name = SUSER_NAME());"
+            # KILL only accepts a single literal session id: build one KILL per session,
+            # excluding the current one (@@SPID), and run them as a dynamic batch.
+            query = (
+                "DECLARE @kill NVARCHAR(MAX) = N''; "
+                "SELECT @kill = @kill + N'KILL ' + CAST(session_id AS NVARCHAR(10)) + N'; ' "
+                "FROM sys.dm_exec_sessions "
+                "WHERE login_name = SUSER_NAME() AND is_user_process = 1 AND session_id <> @@SPID; "
+                "EXEC sp_executesql @kill;"
+            )
         else:
             raise NotImplementedError("Engine not supported")
 
