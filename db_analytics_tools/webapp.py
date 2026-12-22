@@ -37,10 +37,7 @@ from db_analytics_tools.mail import MailSender
 #####################################################################################################################################
 # Logging Configuration
 #####################################################################################################################################
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
-)
+LOG_FORMAT = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 logger = logging.getLogger("DBAnalyticsUI")
 #####################################################################################################################################
 
@@ -156,6 +153,8 @@ class DBAnalyticsUI:
         """
         Launch the Streamlit application.
         """
+        # Configure logging here, in the app process, rather than when the module is imported
+        logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
         st.set_page_config(page_title=self.app_title, page_icon=self.app_favicon, layout="wide")
         
         #############################################################################################################################
