@@ -85,3 +85,22 @@ def test_cancel_all_queries_mssql_kills_each_session_but_the_current_one(make_cl
     assert "kill (select" not in query.lower()  # KILL does not accept a subquery
     assert "session_id <> @@SPID" in query
     assert "EXEC sp_executesql @kill" in query
+
+
+METADATA_METHODS = ["get_tables", "get_views", "get_functions", "get_roles", "show_sessions"]
+
+
+@pytest.mark.parametrize("method", METADATA_METHODS)
+@pytest.mark.parametrize("engine", ["postgres", "greenplum", "mssql"])
+def test_metadata_methods_return_an_empty_frame_when_the_query_fails(make_client, monkeypatch, method, engine):
+    client = make_client(engine)
+
+    def failing_read_sql(query, *args, **kwargs):
+        raise RuntimeError("permission denied for relation pg_stat_activity")
+
+    monkeypatch.setattr(client, "read_sql", failing_read_sql)
+
+    result = getattr(client, method)()
+
+    assert result.empty
+    assert len(result.columns) > 0  # expected columns are kept for the UI
