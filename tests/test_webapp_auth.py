@@ -226,3 +226,12 @@ def test_packaged_app_reads_the_config_file(tmp_path, monkeypatch):
 
     assert not app.exception
     assert app.text_input  # Login form
+
+
+def test_packaged_app_folder_does_not_shadow_other_packages():
+    # Streamlit inserts the folder of the script on sys.path: it must not be db_analytics_tools/,
+    # whose airflow.py would hide the real apache-airflow package
+    import os
+    app_dir = os.path.dirname(webapp.STREAMLIT_APP)
+
+    assert sorted(f for f in os.listdir(app_dir) if f.endswith(".py")) == ["__init__.py", "streamlit_app.py"]

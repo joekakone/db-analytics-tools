@@ -57,7 +57,8 @@ INSECURE_NO_AUTH_ENV = "DB_TOOLS_INSECURE_NO_AUTH"
 CONFIG_PATH_ENV = "DB_TOOLS_CONFIG"
 
 # Streamlit script run by `db_tools start`
-STREAMLIT_APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "streamlit_app.py")
+# (in its own folder: Streamlit puts the script's folder first on sys.path)
+STREAMLIT_APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app", "streamlit_app.py")
 
 # Keys read from the "auth_config" section of the configuration
 AUTH_CONFIG_KEYS = {"auth_enabled", "secret_question", "secret_answer", "allowed_users"}
