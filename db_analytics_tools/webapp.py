@@ -73,6 +73,8 @@ class DBAnalyticsUI:
         self.allowed_users = config.get("auth_config", {}).get("allowed_users", [])
         self.auth_enabled = config.get("auth_config", {}).get("auth_enabled", False)
         self.mail_enabled = config.get("email_support", {}).get("email_host", None)
+        # The scheduler edits the crontab of the account running the UI: only with an explicit opt-in
+        self.cron_enabled = config.get("cron_enabled", False) is True
 
         #############################################################################################################################
         # Initialize session state variables if they don't exist
@@ -338,7 +340,15 @@ class DBAnalyticsUI:
         #############################################################################################################################
         st.markdown("---")
         st.subheader("Scheduled Jobs ⏰")
-        
+
+        if not self.cron_enabled:
+            st.info(
+                "The scheduler is disabled. It edits the crontab of the account running this UI: "
+                'to use it, set `"cron_enabled": true` in the configuration file.',
+                width='stretch'
+            )
+            return
+
         cron_manager = CronManager()
         try:
             cron_jobs = cron_manager.read()
