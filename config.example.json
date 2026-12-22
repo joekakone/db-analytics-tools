@@ -1,0 +1,49 @@
+{
+    "app_name": "DB Analytics Tools UI",
+    "app_logo": "https://joekakone.github.io/db-analytics-tools/static/img/logo.png",
+    "auth_config": {
+        "auth_enabled": true,
+        "secret_question": "<your secret question>",
+        "secret_answer": "<your secret answer>",
+        "allowed_users": ["<username>"]
+    },
+    "database_instances": [
+        {
+            "name": "Data Warehouse Postgres",
+            "engine": "postgres",
+            "host": "localhost",
+            "port": 5432,
+            "database": "postgres",
+            "pipelines": [
+                {
+                    "pipeline_name": "Test Pipeline",
+                    "pipeline_type": "multiple",
+                    "pipeline_functions": ["public.fn_test", "public.fn_test_long"]
+                }
+            ]
+        }
+    ],
+    "airflow_instances": [
+        {
+            "name": "Airflow Local",
+            "url": "http://localhost:8080",
+            "api_endpoint": "api/v2/"
+        }
+    ],
+    "powerbi_instances": [
+        {
+            "name": "Power BI Service",
+            "url": "https://app.powerbi.com"
+        }
+    ],
+    "email_support": {
+        "email_host": "smtp.example.com",
+        "email_port": 587,
+        "email_user": "user@example.com",
+        "email_password": "<your SMTP or app password>",
+        "email_use_tls": true,
+        "email_use_ssl": false,
+        "email_from": "DB Analytics Tools <user@example.com>",
+        "email_destinator": ["team@example.com"]
+    }
+}
