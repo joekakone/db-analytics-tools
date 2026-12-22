@@ -55,3 +55,24 @@ jobs:
     - name: Check distributions metadata
       run: twine check dist/*
 
+  core-install:
+    name: Base install (no extras)
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+        cache: pip
+
+    - name: Install the package without extras
+      run: |
+        python -m pip install --upgrade pip
+        pip install .
+
+    - name: Import the modules that do not need extras
+      run: python -c "import db_analytics_tools, db_analytics_tools.integration, db_analytics_tools.cli, db_analytics_tools.airflow_api"
+
