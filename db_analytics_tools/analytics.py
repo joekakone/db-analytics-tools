@@ -52,10 +52,9 @@ def pick_sample(dataframe, sample_size, bins=5, ignore=[], verbose=0):
 
     # 3. Perform stratified sampling
     # Grouping by all stratification columns ensures proportional representation
-    sampled_df = df.groupby(stratify_cols, group_keys=False).apply(
-        lambda x: x.sample(frac=sample_size, random_state=42) if not x.empty else x,
-        # include_groups=False
-    )
+    # GroupBy.sample keeps every column, grouping columns included (groupby().apply()
+    # drops them since pandas 3.0, which silently removed columns from the sample).
+    sampled_df = df.groupby(stratify_cols, group_keys=False).sample(frac=sample_size, random_state=42)
 
     # 4. Cleanup: remove temporary discretization columns
     temp_cols = [c for c in sampled_df.columns if c.endswith('_bins')]
