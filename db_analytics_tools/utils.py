@@ -957,6 +957,26 @@ def db_to_csv(query, db_client, output_file, sep=";", encoding='latin_1', chunks
         print(f'Execution time: {duration}')
 
 
+# Bind parameters allowed in one statement (SQL Server: 2100, PostgreSQL: 65535), with a margin
+MAX_BIND_PARAMETERS = {"mssql": 2000, "postgres": 65000, "greenplum": 65000}
+
+
+def safe_chunksize(n_columns, engine, chunksize=None):
+    """
+    Number of rows per INSERT so that a multi-row statement stays under the engine's parameter limit.
+
+    to_sql(method="multi") sends one bind parameter per cell: rows x columns must stay under the limit.
+
+    :param n_columns: Number of columns of the DataFrame.
+    :param engine: Database engine ('postgres', 'greenplum' or 'mssql').
+    :param chunksize: Requested number of rows per batch; lowered if needed (None: as many as allowed).
+    :return: The number of rows per batch.
+    """
+    limit = MAX_BIND_PARAMETERS.get(engine, MAX_BIND_PARAMETERS["mssql"])
+    max_rows = max(1, limit // max(1, n_columns))
+    return min(chunksize, max_rows) if chunksize else max_rows
+
+
 def dataframe_to_db(dataframe, db_client, destination_table, if_exists="append", chunksize=None, verbose=0):
     """
     Load data from a Pandas DataFrame to a database table.
@@ -965,7 +985,8 @@ def dataframe_to_db(dataframe, db_client, destination_table, if_exists="append",
     :param db_client: Database client.
     :param destination_table: Destination table in the format 'schema_name.table_name'.
     :param if_exists: Action to take if the table already exists ('fail', 'replace', or 'append').
-    :param chunksize: Number of rows to insert in each batch (default is 10000).
+    :param chunksize: Number of rows to insert in each batch; lowered to the engine's parameter limit
+                      (default: the largest batch the engine accepts).
     """
     if "." in destination_table:
         schema_name, table_name = destination_table.rsplit(".", 1)
@@ -975,6 +996,7 @@ def dataframe_to_db(dataframe, db_client, destination_table, if_exists="append",
     start_time = datetime.datetime.now()
     
     if_exists = truncate_table(db_client, destination_table, if_exists)
+    chunksize = safe_chunksize(len(dataframe.columns), db_client.engine, chunksize)
 
     dataframe.to_sql(name=table_name,
                      schema=schema_name,
