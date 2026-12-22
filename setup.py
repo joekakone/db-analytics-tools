@@ -35,7 +35,7 @@ setup(
         "python-crontab>=3.1.0",
         "apache-airflow>=3.1.0",
     ],
-    python_requires=">=3.9",
+    python_requires=">=3.10",
     packages=find_packages(),
     entry_points={
         "console_scripts": [
