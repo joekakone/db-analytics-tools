@@ -964,14 +964,16 @@ def truncate_table(db_client, table_name, if_exists):
     return if_exists
 
 
-def dataframe_to_csv(dataframe, output_file, sep=";", encoding='latin_1', mode='w', verbose=0):
+def dataframe_to_csv(dataframe, output_file, sep=";", encoding="utf-8", mode='w', header=True, verbose=0):
     """
     Save a Pandas DataFrame to a CSV file.
 
     :param dataframe: The Pandas DataFrame to be saved.
     :param output_file: The path to the output CSV file.
     :param sep: The delimiter to use between fields in the CSV file.
-    :param encoding: The character encoding for the CSV file (default is 'latin_1').
+    :param encoding: The character encoding for the CSV file (default is 'utf-8').
+    :param mode: 'w' to overwrite the file, 'a' to append to it.
+    :param header: Write the column names (default True).
     """
     
     start_time = datetime.datetime.now()
@@ -980,14 +982,15 @@ def dataframe_to_csv(dataframe, output_file, sep=";", encoding='latin_1', mode='
                      sep=sep,
                      encoding=encoding,
                      index=False,
-                     mode=mode)
+                     mode=mode,
+                     header=header)
 
     duration = datetime.datetime.now() - start_time
     if verbose == 1:
         print(f'Execution time: {duration}')
 
 
-def db_to_csv(query, db_client, output_file, sep=";", encoding='latin_1', chunksize=None, verbose=0):
+def db_to_csv(query, db_client, output_file, sep=";", encoding="utf-8", chunksize=None, verbose=0):
     """
     Execute a SQL query and save the result to a CSV file.
 
@@ -995,7 +998,7 @@ def db_to_csv(query, db_client, output_file, sep=";", encoding='latin_1', chunks
     :param db_client: An instance of the `Client` class for connecting to the database.
     :param output_file: The path to the output CSV file.
     :param sep: The delimiter to use between fields in the CSV file.
-    :param encoding: The character encoding for the CSV file (default is 'latin_1').
+    :param encoding: The character encoding for the CSV file (default is 'utf-8').
     """
 
     start_time = datetime.datetime.now()
@@ -1005,12 +1008,13 @@ def db_to_csv(query, db_client, output_file, sep=";", encoding='latin_1', chunks
         chunks = db_client.read_sql(query, chunksize=chunksize)
 
         for i, chunk in enumerate(chunks):
-            mode = "w" if i == 0 else "a"
+            first = (i == 0)
             dataframe_to_csv(dataframe=chunk,
                             output_file=output_file,
                             sep=sep,
                             encoding=encoding,
-                            mode=mode)
+                            mode="w" if first else "a",
+                            header=first)  # Column names once, at the top of the file
 
             total_rows += len(chunk)
             

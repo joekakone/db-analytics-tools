@@ -182,3 +182,15 @@ def test_sql_server_certificate_is_validated_by_default(monkeypatch, trust, expe
     utils.Client("sqlserver", 1433, "dwh", "user", "pw", engine="mssql", **kwargs)
 
     assert ("TrustServerCertificate=yes" in fake.connection_strings[0]) is expected
+
+
+def test_db_to_csv_writes_one_header_in_utf8(sqlite_backend, tmp_path):
+    client = make_client(keep_connection=False)
+    client.execute("create table labels (label text)")
+    for label in ("Lomé", "Kara", "Sokodé", "Atakpamé", "Dapaong"):
+        client.execute("insert into labels values (?)", params=(label,))
+    output = tmp_path / "labels.csv"
+
+    utils.db_to_csv("select label from labels", client, str(output), chunksize=2)
+
+    assert output.read_text(encoding="utf-8").splitlines() == ["label", "Lomé", "Kara", "Sokodé", "Atakpamé", "Dapaong"]
