@@ -38,9 +38,12 @@ def pick_sample(dataframe, sample_size, bins=5, ignore=[], verbose=0):
     # 2. Discretize numerical variables for stratification
     # We use quintiles (or custom bins) to ensure numerical representation
     stratify_cols = list(cols_categorical)
+    temp_cols = []  # Discretization columns created here (and only these) are removed at the end
 
     for col in cols_numeric:
-        strat_col_name = f"{col}_bins"
+        # Reserved name, so that user columns (e.g. "amount_bins") are never overwritten or dropped
+        strat_col_name = f"__pick_sample_bins__{col}"
+        temp_cols.append(strat_col_name)
         try:
             # Create categorical bins based on quantiles
             df[strat_col_name] = pd.qcut(df[col], q=bins, labels=False, duplicates='drop')
@@ -57,7 +60,6 @@ def pick_sample(dataframe, sample_size, bins=5, ignore=[], verbose=0):
     sampled_df = df.groupby(stratify_cols, group_keys=False).sample(frac=sample_size, random_state=42)
 
     # 4. Cleanup: remove temporary discretization columns
-    temp_cols = [c for c in sampled_df.columns if c.endswith('_bins')]
     sampled_df = sampled_df.drop(columns=temp_cols)
     df_clean = df.drop(columns=temp_cols)
     
