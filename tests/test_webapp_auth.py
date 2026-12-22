@@ -213,7 +213,7 @@ def test_main_runs_the_packaged_app_with_the_config_path(tmp_path, monkeypatch):
 
     named_temporary_file.assert_not_called()
     command = run.call_args.args[0]
-    assert command[:3] == ["streamlit", "run", webapp.STREAMLIT_APP]
+    assert command[:5] == [sys.executable, "-m", "streamlit", "run", webapp.STREAMLIT_APP]
     assert run.call_args.kwargs["env"][webapp.CONFIG_PATH_ENV] == str(tmp_path / "config.json")
 
 

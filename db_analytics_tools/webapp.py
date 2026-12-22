@@ -12,6 +12,7 @@
 # Package Imports
 #####################################################################################################################################
 import os
+import sys
 import io
 import html
 import hmac
@@ -1864,8 +1865,9 @@ def main():
         env.pop(INSECURE_NO_AUTH_ENV, None)
 
     # Run the Streamlit app shipped with the package
+    # With the current interpreter: the `streamlit` script may not be on PATH (e.g. an unactivated virtualenv)
     subprocess.run([
-        "streamlit", "run", STREAMLIT_APP,
+        sys.executable, "-m", "streamlit", "run", STREAMLIT_APP,
         "--server.address", args.address,
         "--server.port", str(args.port),
         "--server.headless", "true"
