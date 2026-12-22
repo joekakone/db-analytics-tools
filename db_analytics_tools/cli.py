@@ -21,7 +21,7 @@ import pandas as pd
 #####################################################################################################
 # Date range computation
 #####################################################################################################
-def compute_dates(freq, start, stop, today=None):
+def compute_dates(freq, start, stop, today=None, now=None):
     """
     Compute the start and stop dates of the run from offsets relative to now.
 
@@ -29,6 +29,7 @@ def compute_dates(freq, start, stop, today=None):
     :param start: Start offset, e.g. 3 for D-3.
     :param stop: Stop offset, e.g. 1 for D-1.
     :param today: Reference date for daily, weekly and monthly offsets (default: today).
+    :param now: Reference datetime for hourly offsets (default: now).
     :return: A (start_date, stop_date) tuple of formatted strings.
     """
     today = today or datetime.date.today()
@@ -36,8 +37,10 @@ def compute_dates(freq, start, stop, today=None):
         start_date = (today - datetime.timedelta(days=int(start))).strftime("%Y-%m-%d")
         stop_date = (today - datetime.timedelta(days=int(stop))).strftime("%Y-%m-%d")
     elif freq.upper() == 'H':
-        start_date = (datetime.datetime.now() - datetime.timedelta(hours=int(start))).strftime("%Y-%m-%d %H:%M:%S")
-        stop_date = (datetime.datetime.now()  - datetime.timedelta(hours=int(stop))).strftime("%Y-%m-%d %H:%M:%S")
+        # Whole hours (H-1 at 10:37 is 09:00:00), computed from a single reference time
+        now = now or datetime.datetime.now()
+        start_date = (now - datetime.timedelta(hours=int(start))).strftime("%Y-%m-%d %H:00:00")
+        stop_date = (now - datetime.timedelta(hours=int(stop))).strftime("%Y-%m-%d %H:00:00")
     elif freq.upper() == 'M':
         # Calendar months (a month is not 30 days); the day is clamped to the end of shorter months
         start_date = (pd.Timestamp(today) - pd.DateOffset(months=int(start))).strftime("%Y-%m-%d")

@@ -137,3 +137,10 @@ def test_monthly_run_on_the_first_of_the_month_targets_last_month():
     start_date, stop_date = cli.compute_dates("m", 1, 1, today=datetime.date(2026, 3, 1))
 
     assert dbi.ETL.generate_date_range(start_date, stop_date, "m") == ["2026-02-01"]
+
+
+def test_hourly_offsets_are_whole_hours():
+    import datetime
+    now = datetime.datetime(2026, 1, 1, 10, 37, 12)
+
+    assert cli.compute_dates("h", 3, 1, now=now) == ("2026-01-01 07:00:00", "2026-01-01 09:00:00")
