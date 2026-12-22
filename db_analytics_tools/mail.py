@@ -117,9 +117,9 @@ class MailSender:
         
         if cc_list:
             message['Cc'] = ', '.join(cc_list)
-        if bcc_list:
-            message['Bcc'] = ', '.join(bcc_list)
-            
+        # BCC recipients are only added to the SMTP envelope below: a 'Bcc' header
+        # would be delivered with the message and reveal them to every recipient.
+
         message['Subject'] = subject
         
         # Process and append any attached files
