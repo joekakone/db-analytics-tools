@@ -13,6 +13,7 @@
 #####################################################################################################################################
 import os
 import io
+import hmac
 import json
 import time
 import datetime
@@ -53,6 +54,14 @@ INSECURE_NO_AUTH_ENV = "DB_TOOLS_INSECURE_NO_AUTH"
 
 # Keys read from the "auth_config" section of the configuration
 AUTH_CONFIG_KEYS = {"auth_enabled", "secret_question", "secret_answer", "allowed_users"}
+
+
+def secret_answer_matches(answer, expected_answer):
+    """
+    Compare a login answer with the expected one, case-insensitively and in constant time
+    (a plain == leaks, through its duration, how many leading characters are right).
+    """
+    return hmac.compare_digest(answer.lower().encode("utf-8"), expected_answer.lower().encode("utf-8"))
 
 
 def insecure_no_auth_allowed():
@@ -289,7 +298,7 @@ class DBAnalyticsUI:
                     elif not accept:
                         logger.warning("Login rejected for user %s: terms and conditions not accepted.", user)
                         st.error("You must accept the terms and conditions to get access to the application.", width='stretch')
-                    elif answer.lower() == expected_answer.lower() and user in self.allowed_users:
+                    elif secret_answer_matches(answer, expected_answer) and user in self.allowed_users:
                         logger.info("User '%s' authenticated successfully.", user)
                         st.session_state.auth_status = True
                         st.session_state.user = user

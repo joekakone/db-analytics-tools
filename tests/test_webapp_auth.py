@@ -141,3 +141,34 @@ def test_app_shows_login_form_when_auth_is_enabled(monkeypatch):
 
     assert not app.error
     assert [button.label for button in app.button] == ["Login"]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Login form
+# ---------------------------------------------------------------------------------------------------------------------
+def login(app, user, answer):
+    app.text_input[0].input(user)
+    app.text_input[1].input(answer)
+    app.checkbox[0].check()
+    return app.button[0].click().run()
+
+
+@pytest.mark.parametrize("user, answer, accepted", [
+    ("alice", "answer", True),
+    ("alice", "ANSWER", True),   # answers are case-insensitive
+    ("alice", "wrong", False),
+    ("mallory", "answer", False),
+])
+def test_login(monkeypatch, user, answer, accepted):
+    monkeypatch.delenv(webapp.INSECURE_NO_AUTH_ENV, raising=False)
+    app = run_app(AUTH_ENABLED)
+
+    app = login(app, user, answer)
+
+    assert app.session_state["auth_status"] is accepted
+
+
+def test_answer_is_compared_in_constant_time():
+    with mock.patch.object(webapp.hmac, "compare_digest", return_value=True) as compare:
+        assert webapp.secret_answer_matches("Answer", "answer")
+    compare.assert_called_once_with(b"answer", b"answer")
