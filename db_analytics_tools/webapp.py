@@ -20,7 +20,6 @@ import time
 import datetime
 import argparse
 import subprocess
-import tempfile
 import threading
 import logging
 from textwrap import dedent
@@ -53,6 +52,12 @@ logger = logging.getLogger("DBAnalyticsUI")
 # Set by `db_tools start --insecure-no-auth` for the Streamlit process it launches.
 INSECURE_NO_AUTH_ENV = "DB_TOOLS_INSECURE_NO_AUTH"
 
+# Environment variable giving the Streamlit app the path of the configuration file
+CONFIG_PATH_ENV = "DB_TOOLS_CONFIG"
+
+# Streamlit script run by `db_tools start`
+STREAMLIT_APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "streamlit_app.py")
+
 # Keys read from the "auth_config" section of the configuration
 AUTH_CONFIG_KEYS = {"auth_enabled", "secret_question", "secret_answer", "allowed_users"}
 
@@ -63,6 +68,14 @@ def secret_answer_matches(answer, expected_answer):
     (a plain == leaks, through its duration, how many leading characters are right).
     """
     return hmac.compare_digest(answer.lower().encode("utf-8"), expected_answer.lower().encode("utf-8"))
+
+
+def load_config(path):
+    """
+    Read the JSON configuration file of the UI.
+    """
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
 
 
 def insecure_no_auth_allowed():
@@ -1830,8 +1843,8 @@ def main():
     args = parser.parse_args()
 
     # Load the configuration
-    with open(args.config, "r") as f:
-        config_data = json.load(f)
+    config_path = os.path.abspath(args.config)
+    config_data = load_config(config_path)
 
     # Fail fast, before launching Streamlit, if the UI would be served without protection
     config_errors = check_auth_config(config_data, allow_no_auth=args.insecure_no_auth)
@@ -1840,43 +1853,23 @@ def main():
     if args.insecure_no_auth:
         logger.warning("Starting the UI with --insecure-no-auth: anyone who can reach it gets full access.")
 
-    # Streamlit script content to initialize the app and run UI.start
-    streamlit_script = f"""
-import streamlit as st
-import json
-from db_analytics_tools.webapp import DBAnalyticsUI
-
-# Load the configuration
-config_data = {repr(config_data)}
-
-# Start App
-app = DBAnalyticsUI(config_data)
-app.run()
-"""
-   
-    # Create a temporary Python file for the Streamlit app
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".py") as temp_file:
-        temp_file.write(streamlit_script.encode("utf-8"))
-        temp_filename = temp_file.name
+    # The app reads the configuration file itself: its secrets are never copied to a temporary file
+    env = dict(os.environ)
+    env[CONFIG_PATH_ENV] = config_path
 
     # The app re-checks the authentication configuration: tell it whether --insecure-no-auth was given
-    env = dict(os.environ)
     if args.insecure_no_auth:
         env[INSECURE_NO_AUTH_ENV] = "1"
     else:
         env.pop(INSECURE_NO_AUTH_ENV, None)
 
-    # Run Streamlit with the temporary file
-    try:
-        subprocess.run([
-            "streamlit", "run", temp_filename,
-            "--server.address", args.address,
-            "--server.port", str(args.port),
-            "--server.headless", "true"
-        ], env=env)
-    finally:
-        if os.path.exists(temp_filename):
-            os.remove(temp_filename)
+    # Run the Streamlit app shipped with the package
+    subprocess.run([
+        "streamlit", "run", STREAMLIT_APP,
+        "--server.address", args.address,
+        "--server.port", str(args.port),
+        "--server.headless", "true"
+    ], env=env)
 #####################################################################################################################################
 
 
