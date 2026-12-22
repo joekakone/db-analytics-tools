@@ -142,8 +142,11 @@ class Client:
             self.connect(verbose=verbose)
             if not self.keep_connection:
                 self._disconnect()
-        except Exception:
-            raise Exception("Something went wrong! Verify database info and credentials.")
+        except Exception as e:
+            raise ConnectionError(
+                f"Could not connect to {self.engine} database {self.database!r} on {self.host}:{self.port} "
+                f"as {self.username!r}: {e}"
+            ) from e
 
     def _disconnect(self):
         """

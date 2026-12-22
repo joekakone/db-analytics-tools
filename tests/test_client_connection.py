@@ -143,3 +143,14 @@ def test_no_connection_is_left_open_without_keep_connection(sqlite_backend):
     assert client.conn is None
     assert client._sa_conn is None  # Only opened by chunked reads
 
+
+def test_connection_error_gives_the_cause(monkeypatch):
+    def refuse(**kwargs):
+        raise psycopg2.OperationalError("password authentication failed for user \"user\"")
+    monkeypatch.setattr(psycopg2, "connect", refuse)
+
+    with pytest.raises(ConnectionError, match="password authentication failed") as error:
+        make_client(keep_connection=False)
+
+    assert "localhost:5432" in str(error.value)
+    assert "pw" not in str(error.value).replace("password", "")
