@@ -45,3 +45,21 @@ def test_revoke_uses_on_before_from(make_client, level, privilege):
     client.revoke("sales.orders", "bob", level)
 
     assert client.cursor.queries == [f"revoke {privilege} on sales.orders from bob;"]
+
+
+@pytest.mark.parametrize("method", ["grant", "revoke"])
+def test_unknown_privilege_level_is_rejected_before_any_query(make_client, method):
+    client = make_client()
+
+    with pytest.raises(ValueError, match="Unsupported privilege level 'drop'"):
+        getattr(client, method)("sales.orders", "bob", "drop")
+
+    assert client.cursor.queries == []
+
+
+def test_grant_all(make_client):
+    client = make_client()
+
+    client.grant("sales.orders", "bob", "all")
+
+    assert client.cursor.queries == ["grant all privileges on sales.orders to bob;"]

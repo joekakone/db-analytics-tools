@@ -29,6 +29,26 @@ FREQ = {
 }
 
 
+# Privilege levels accepted by Client.grant() / Client.revoke()
+PRIVILEGES = {
+    "select": "select",
+    "update": "update",
+    "insert": "insert",
+    "delete": "delete",
+    "all": "all privileges"
+}
+
+
+def _privilege(level):
+    """
+    Return the SQL privilege for a level, or raise ValueError for an unknown level.
+    """
+    try:
+        return PRIVILEGES[level]
+    except KeyError:
+        raise ValueError(f"Unsupported privilege level {level!r}. Expected one of {tuple(PRIVILEGES)}") from None
+
+
 class Client:
     """
     SQL Client Class
@@ -211,21 +231,9 @@ class Client:
         :param username: The username of the user to whom privileges will be granted.
         :param level: The level of privileges to grant, which can be one of: 'select', 'update', 'insert', 'delete', 'all'.
         :param verbose: If set to 1, print the execution time.
+        :raises ValueError: If the level is not supported.
         """
-        levels = ("select", "update", "insert", "delete", "all")
-        try:
-            assert level in levels
-        except Exception as e:
-            print(f"Not support value for level '{level}'. Excepted {levels}")
-        
-        mapping = {
-            "select": "select",
-            "update": "update",
-            "insert": "insert",
-            "delete": "delete",
-            "all": "all privileges"
-        }
-        query = "grant " + mapping[level] + " on " + table_name + " to " + username + ";"
+        query = "grant " + _privilege(level) + " on " + table_name + " to " + username + ";"
 
         start_time = datetime.datetime.now()
 
@@ -248,16 +256,9 @@ class Client:
         :param username: The username of the user from whom privileges will be revoked.
         :param level: The level of privileges to revoke, which can be one of: 'select', 'update', 'insert', 'delete', 'all'.
         :param verbose: If set to 1, print the execution time.
+        :raises ValueError: If the level is not supported.
         """
-        assert level in ("select", "update", "insert", "delete", "all")
-        mapping = {
-            "select": "select",
-            "update": "update",
-            "insert": "insert",
-            "delete": "delete",
-            "all": "all privileges"
-        }
-        query = "revoke " + mapping[level] + " on " + table_name + " from " + username + ";"
+        query = "revoke " + _privilege(level) + " on " + table_name + " from " + username + ";"
 
         start_time = datetime.datetime.now()
 
