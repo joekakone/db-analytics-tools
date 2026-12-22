@@ -190,3 +190,15 @@ def test_user_name_and_logo_are_html_escaped(monkeypatch):
     sidebar_html = " ".join(markdown.value for markdown in app.sidebar.markdown)
     assert 'onerror="alert(1)"' not in sidebar_html
     assert "x.png&quot; onerror=&quot;alert(1)" in sidebar_html
+
+
+def test_logout_clears_the_whole_session(monkeypatch):
+    monkeypatch.delenv(webapp.INSECURE_NO_AUTH_ENV, raising=False)
+    app = login(run_app(AUTH_ENABLED), "alice", "answer")
+    app.session_state["query_result_df_cached"] = "rows from alice's last query"
+
+    logout = next(button for button in app.sidebar.button if button.label == "Logout")
+    app = logout.click().run()
+
+    assert app.session_state["auth_status"] is False
+    assert "query_result_df_cached" not in app.session_state

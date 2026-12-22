@@ -370,22 +370,10 @@ class DBAnalyticsUI:
             #########################################################################################################################
             if st.button("Logout", type="primary", width='stretch'):
                 logger.info("User '%s' logged out.", st.session_state.get("user", "Unknown"))
-                st.session_state.auth_status = False
-                st.session_state.user = None
-                st.session_state.current_client = None
-                st.session_state.current_server_name = None
-                st.session_state.active_module = None
-                st.session_state.current_airflow = None
-                st.session_state.current_airflow_name = None
-                st.session_state.db_metadatas = {}
-                st.session_state.table_preview_df = None
-                st.session_state.table_preview_name = None
-                st.session_state.active_sessions_df = None
-                st.session_state.airflow_dags_all = None
-                st.session_state.airflow_dags_active = None
-                st.session_state.selected_dag_details = None
-                st.session_state.selected_dag_tasks = None
-                st.session_state.selected_dag_name = None
+                # Clear the whole session (clients, cached query results, pipelines...), so that nothing
+                # from this user stays available; __init__ restores the defaults on the next run.
+                for key in list(st.session_state.keys()):
+                    del st.session_state[key]
                 st.rerun()
             #########################################################################################################################
             
