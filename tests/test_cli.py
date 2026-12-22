@@ -120,3 +120,20 @@ def test_frequency_is_case_insensitive(monkeypatch, etl_mocks):
 def test_compute_dates_rejects_unknown_frequency():
     with pytest.raises(ValueError, match="Invalid frequency"):
         cli.compute_dates("x", 3, 1)
+
+
+@pytest.mark.parametrize("today, start, stop, expected", [
+    ("2026-03-01", 1, 1, ("2026-02-01", "2026-02-01")),  # 30 days before was 2026-01-30
+    ("2026-03-31", 1, 1, ("2026-02-28", "2026-02-28")),  # clamped to the end of February
+    ("2026-12-22", 3, 1, ("2026-09-22", "2026-11-22")),
+])
+def test_monthly_offsets_use_calendar_months(today, start, stop, expected):
+    import datetime
+    assert cli.compute_dates("m", start, stop, today=datetime.date.fromisoformat(today)) == expected
+
+
+def test_monthly_run_on_the_first_of_the_month_targets_last_month():
+    import datetime
+    start_date, stop_date = cli.compute_dates("m", 1, 1, today=datetime.date(2026, 3, 1))
+
+    assert dbi.ETL.generate_date_range(start_date, stop_date, "m") == ["2026-02-01"]
