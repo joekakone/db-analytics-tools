@@ -8,8 +8,11 @@
 
 
 #####################################################################################################
+import os
+import sys
 import argparse
 import datetime
+import getpass
 #####################################################################################################
 
 
@@ -46,6 +49,37 @@ def compute_dates(freq, start, stop):
 #####################################################################################################
 
 
+#####################################################################################################
+# Password
+#####################################################################################################
+PASSWORD_ENV = "DB_PASSWORD"
+
+
+def read_password(args, parser):
+    """
+    Get the database password without exposing it on the command line.
+
+    Order: --password-file, then the DB_PASSWORD environment variable, then an interactive prompt.
+    The deprecated --password option is still accepted, with a warning.
+    """
+    if args.password is not None:
+        print(
+            "warning: --password is deprecated: the password is visible in the process list and in crontabs. "
+            f"Use --password-file or the {PASSWORD_ENV} environment variable instead.",
+            file=sys.stderr
+        )
+        return args.password
+    if args.password_file:
+        with open(args.password_file, "r", encoding="utf-8") as f:
+            return f.read().rstrip("\r\n")
+    if os.environ.get(PASSWORD_ENV):
+        return os.environ[PASSWORD_ENV]
+    if sys.stdin.isatty():
+        return getpass.getpass(f"Password for {args.username}@{args.host}: ")
+    parser.error(f"no password given: use --password-file or set the {PASSWORD_ENV} environment variable.")
+#####################################################################################################
+
+
 # #####################################################################################################################################
 # # DB Analytics CLI  Class
 # #####################################################################################################################################
@@ -63,7 +97,8 @@ def main():
     parser.add_argument("--port", help="Port", required=True)
     parser.add_argument("--database", help="Database", required=True)
     parser.add_argument("--username", help="Username", required=True)
-    parser.add_argument("--password", help="Password", required=True)
+    parser.add_argument("--password-file", help=f"File containing the password (alternatively, set {PASSWORD_ENV})")
+    parser.add_argument("--password", help=argparse.SUPPRESS)  # Deprecated: visible in process lists and crontabs
 
     # Execution Parameters
     parser.add_argument("--start", help="Start date. e.g. 3 for D-3", default=1, required=True)
@@ -94,7 +129,7 @@ def main():
         port=args.port,
         database=args.database,
         username=args.username,
-        password=args.password,
+        password=read_password(args, parser),
         engine=args.engine
     )
     etl = dbi.ETL(client)

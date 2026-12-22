@@ -43,3 +43,54 @@ def test_runs_the_pipelines_in_process(monkeypatch, etl_mocks):
     kwargs = etl_cls.return_value.run_multiple.call_args.kwargs
     assert kwargs["functions"] == ["prod.fn_a", "prod.fn_b"]
     assert kwargs["start_date"] < kwargs["stop_date"]
+
+
+def test_password_from_environment(monkeypatch, etl_mocks):
+    client_cls, _ = etl_mocks
+    monkeypatch.setenv("DB_PASSWORD", "from-env")
+
+    run_cli(monkeypatch, *BASE_ARGS)
+
+    assert client_cls.call_args.kwargs["password"] == "from-env"
+
+
+def test_password_from_file(monkeypatch, tmp_path, etl_mocks):
+    client_cls, _ = etl_mocks
+    monkeypatch.setenv("DB_PASSWORD", "ignored")
+    secret = tmp_path / "db_password"
+    secret.write_text("from-file\n", encoding="utf-8")
+
+    run_cli(monkeypatch, *BASE_ARGS, "--password-file", str(secret))
+
+    assert client_cls.call_args.kwargs["password"] == "from-file"
+
+
+def test_password_option_still_works_with_a_warning(monkeypatch, capsys, etl_mocks):
+    client_cls, _ = etl_mocks
+
+    run_cli(monkeypatch, *BASE_ARGS, "--password", "legacy")
+
+    assert client_cls.call_args.kwargs["password"] == "legacy"
+    assert "--password is deprecated" in capsys.readouterr().err
+
+
+def test_missing_password_without_terminal_is_an_error(monkeypatch, capsys, etl_mocks):
+    monkeypatch.delenv("DB_PASSWORD", raising=False)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False, raising=False)
+
+    with pytest.raises(SystemExit) as exit_info:
+        run_cli(monkeypatch, *BASE_ARGS)
+
+    assert exit_info.value.code == 2
+    assert "DB_PASSWORD" in capsys.readouterr().err
+
+
+def test_password_prompt_on_a_terminal(monkeypatch, etl_mocks):
+    client_cls, _ = etl_mocks
+    monkeypatch.delenv("DB_PASSWORD", raising=False)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(cli.getpass, "getpass", lambda prompt: "typed")
+
+    run_cli(monkeypatch, *BASE_ARGS)
+
+    assert client_cls.call_args.kwargs["password"] == "typed"
