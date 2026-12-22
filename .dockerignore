@@ -133,3 +133,14 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# Version control, CI and project documents: not needed in images
+.git
+.github
+audits/
+captures/
+
+# Local configuration copies and scratch files (may contain secrets)
+config copy*.json
+config.local.json
+sandbox.txt
