@@ -8,7 +8,10 @@ import pytest
 
 # Each module is imported in a fresh interpreter where the listed packages cannot be imported
 CASES = [
-    ("db_analytics_tools.airflow_api", ["airflow"]),
+    ("db_analytics_tools", ["psycopg2", "pyodbc", "streamlit", "airflow", "matplotlib", "statsmodels"]),
+    ("db_analytics_tools.airflow_api", ["airflow", "streamlit"]),
+    ("db_analytics_tools.integration", ["psycopg2", "pyodbc", "streamlit", "airflow"]),
+    ("db_analytics_tools.cli", ["streamlit", "airflow"]),
 ]
 
 
@@ -66,3 +69,20 @@ def test_deprecated_airflow_alias():
 
     assert result.returncode == 0, result.stderr
     assert "db_analytics_tools.airflow_api" in result.stdout
+
+
+def test_streamlit_progress_explains_the_missing_extra():
+    code = (
+        "import sys\n"
+        "class Block:\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name.split('.')[0] == 'streamlit':\n"
+        "            raise ImportError('blocked')\n"
+        "sys.meta_path.insert(0, Block())\n"
+        "from db_analytics_tools.integration import ETL\n"
+        "ETL.generate_date_range('2026-01-01', '2026-01-02', 'd', streamlit=True)\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+
+    assert result.returncode != 0
+    assert 'db-analytics-tools[ui]' in result.stderr

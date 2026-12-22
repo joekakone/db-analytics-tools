@@ -11,11 +11,19 @@
 import time
 import datetime
 
-from psycopg2 import OperationalError
 import pandas as pd
-import streamlit as st
 
 import db_analytics_tools as db
+
+# Streamlit is optional (extra "ui"): it is only used to report progress when streamlit=True
+try:
+    import streamlit as st
+except ImportError:
+    class _MissingStreamlit:
+        def __getattr__(self, name):
+            raise ImportError('streamlit=True needs Streamlit: pip install "db-analytics-tools[ui]"')
+
+    st = _MissingStreamlit()
 #####################################################################################################################################
 
 
