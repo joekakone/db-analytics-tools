@@ -114,7 +114,6 @@ class DBAnalyticsUI:
         """
         if self.mail_enabled:
             email_config = self.config.get("email_support", {})
-            print(email_config)
             self.mail_sender = MailSender(
                 email_host=email_config.get("email_host"),
                 email_port=email_config.get("email_port"),
