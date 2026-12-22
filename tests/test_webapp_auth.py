@@ -172,3 +172,10 @@ def test_answer_is_compared_in_constant_time():
     with mock.patch.object(webapp.hmac, "compare_digest", return_value=True) as compare:
         assert webapp.secret_answer_matches("Answer", "answer")
     compare.assert_called_once_with(b"answer", b"answer")
+
+
+def test_main_listens_on_localhost_by_default(tmp_path, monkeypatch):
+    run = run_main(tmp_path, monkeypatch, AUTH_ENABLED)
+
+    command = run.call_args.args[0]
+    assert command[command.index("--server.address") + 1] == "127.0.0.1"

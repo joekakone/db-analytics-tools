@@ -1828,7 +1828,10 @@ def main():
     parser = argparse.ArgumentParser(description="Launch DB Analytics Tools UI")
     parser.add_argument("action", choices=["start"], help="Command to run the application")
     parser.add_argument("--config", required=True, help="Path to the configuration file eg. config.json")
-    parser.add_argument("--address", default="0.0.0.0", help="Server address to bind Streamlit (default: 0.0.0.0)")
+    parser.add_argument(
+        "--address", default="127.0.0.1",
+        help="Server address to bind Streamlit (default: 127.0.0.1, local access only; use 0.0.0.0 to listen on all interfaces)"
+    )
     parser.add_argument("--port", type=int, default=8050, help="Server port to bind Streamlit (default: 8050)")
     parser.add_argument(
         "--insecure-no-auth", action="store_true",
