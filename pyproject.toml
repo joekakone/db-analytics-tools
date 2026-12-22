@@ -16,18 +16,28 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 requires-python = ">=3.10"
+# Core: the SQL client, ETL and data utilities. Drivers and heavy tools are extras.
 dependencies = [
-    "psycopg2-binary>=2.9.9,<3",
-    "pyodbc>=5.1.0,<6",
     "pandas>=2.2.1,<4",
     "SQLAlchemy>=2.0.29,<3",
+    "requests>=2.32.3,<3",
+]
+
+[project.optional-dependencies]
+postgres = ["psycopg2-binary>=2.9.9,<3"]
+mssql = ["pyodbc>=5.1.0,<6"]
+ui = [
     "streamlit>=1.49.0,<2",
     "matplotlib>=3.4.3,<4",
-    "statsmodels>=0.13.5,<1",
-    "requests>=2.32.3,<3",
     "openpyxl>=3.1.5,<4",
-    "apache-airflow>=3.1.0,<4",
 ]
+airflow = ["apache-airflow>=3.1.0,<4"]
+ml = [
+    "statsmodels>=0.13.5,<1",
+    "matplotlib>=3.4.3,<4",
+]
+all = ["db_analytics_tools[postgres,mssql,ui,airflow,ml]"]
+test = ["pytest>=8"]
 
 [project.urls]
 Homepage = "https://joekakone.github.io/db-analytics-tools"
