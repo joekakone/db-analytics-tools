@@ -1,13 +1,31 @@
 # coding : utf-8
 
+import re
+from pathlib import Path
+
 from setuptools import setup, find_packages
 
-with open("README.md", "r") as f:
-    long_description = f.read()
+HERE = Path(__file__).parent
+
+
+def read_version():
+    """
+    Read __version__ from the package without importing it
+    (importing would require pandas, SQLAlchemy, ... at build time).
+    db_analytics_tools/__init__.py is the single source of truth for the version.
+    """
+    init_file = (HERE / "db_analytics_tools" / "__init__.py").read_text(encoding="utf-8")
+    match = re.search(r'^__version__\s*=\s*["\']([^"\']+)["\']', init_file, re.M)
+    if not match:
+        raise RuntimeError("Unable to find __version__ in db_analytics_tools/__init__.py")
+    return match.group(1)
+
+
+long_description = (HERE / "README.md").read_text(encoding="utf-8")
 
 setup(
     name="db_analytics_tools",
-    version="0.2.4",
+    version=read_version(),
     url="https://joekakone.github.io/db-analytics-tools",
     download_url="https://github.com/joekakone/db-analytics-tools",
     project_urls={

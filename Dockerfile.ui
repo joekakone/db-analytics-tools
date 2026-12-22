@@ -19,9 +19,13 @@ RUN curl -O https://raw.githubusercontent.com/joekakone/db-analytics-tools/refs/
     ./install_msodbcsql.sh && \
     rm -rf install_msodbcsql.sh
 
+# Package version to install from PyPI (set by deploy.sh from db_analytics_tools/__init__.py).
+# Empty = latest published version.
+ARG DBAT_VERSION=""
+
 # Install dependencies
 RUN pip install --upgrade pip \
-    && pip install --no-cache-dir --upgrade db-analytics-tools
+    && pip install --no-cache-dir --upgrade "db-analytics-tools${DBAT_VERSION:+==${DBAT_VERSION}}"
 
 # Enable access to the port
 EXPOSE 8050
