@@ -2,6 +2,7 @@
 Tests for analytics.pick_sample (stratified sampling).
 """
 import pandas as pd
+import pytest
 
 from db_analytics_tools.analytics import pick_sample
 
@@ -42,3 +43,32 @@ def test_user_columns_ending_with_bins_are_kept_unchanged():
 
     assert "amount_bins" in sample.columns
     assert (sample["amount_bins"] == "user-value").all()
+
+
+def test_rows_with_missing_values_are_not_excluded():
+    population = pd.DataFrame({"region": ["north", None] * 50, "amount": range(100)})
+
+    sample = pick_sample(population, sample_size=0.5)
+
+    assert sample["region"].isna().any()
+    assert len(sample) == 50
+
+
+def test_ignoring_every_column_falls_back_to_random_sampling():
+    population = make_population()
+
+    sample = pick_sample(population, sample_size=0.1, ignore=list(population.columns))
+
+    assert len(sample) == 20
+    assert list(sample.columns) == list(population.columns)
+
+
+def test_default_ignore_is_not_shared_between_calls():
+    import inspect
+    assert inspect.signature(pick_sample).parameters["ignore"].default is None
+
+
+@pytest.mark.parametrize("sample_size", [0, -0.1, 1.5])
+def test_invalid_sample_size_is_rejected(sample_size):
+    with pytest.raises(ValueError, match="sample_size"):
+        pick_sample(make_population(), sample_size=sample_size)
