@@ -48,6 +48,27 @@ def test_enabled_auth_requires_an_answer_and_users(auth_config, expected):
     assert expected in errors[0]
 
 
+def test_legacy_enabled_key_is_rejected():
+    errors = webapp.check_auth_config({"auth_config": {"enabled": True, "secret_answer": "a", "allowed_users": ["u"]}})
+
+    assert errors == ['auth_config.enabled is not a supported key: rename it to "auth_enabled".']
+
+
+@pytest.mark.parametrize("value", ["true", "yes", 1, None])
+def test_auth_enabled_must_be_a_boolean(value):
+    errors = webapp.check_auth_config({"auth_config": {"auth_enabled": value}}, allow_no_auth=True)
+
+    assert len(errors) == 1
+    assert "JSON boolean" in errors[0]
+
+
+def test_unknown_keys_only_warn(caplog):
+    config = {"auth_config": dict(AUTH_ENABLED["auth_config"], admin_users=["alice"])}
+
+    assert webapp.check_auth_config(config) == []
+    assert "admin_users" in caplog.text
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # db_tools start (main)
 # ---------------------------------------------------------------------------------------------------------------------

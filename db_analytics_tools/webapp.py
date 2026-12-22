@@ -51,6 +51,9 @@ logger = logging.getLogger("DBAnalyticsUI")
 # Set by `db_tools start --insecure-no-auth` for the Streamlit process it launches.
 INSECURE_NO_AUTH_ENV = "DB_TOOLS_INSECURE_NO_AUTH"
 
+# Keys read from the "auth_config" section of the configuration
+AUTH_CONFIG_KEYS = {"auth_enabled", "secret_question", "secret_answer", "allowed_users"}
+
 
 def insecure_no_auth_allowed():
     """
@@ -69,8 +72,21 @@ def check_auth_config(config, allow_no_auth=False):
     :return: A list of error messages; empty when the UI can start.
     """
     auth_config = config.get("auth_config") or {}
+    if not isinstance(auth_config, dict):
+        return ["auth_config must be a JSON object."]
 
-    if not auth_config.get("auth_enabled", False):
+    # A misspelled key would silently leave authentication disabled
+    if "enabled" in auth_config:
+        return ['auth_config.enabled is not a supported key: rename it to "auth_enabled".']
+    unknown_keys = sorted(set(auth_config) - AUTH_CONFIG_KEYS)
+    if unknown_keys:
+        logger.warning("Ignoring unknown auth_config keys: %s", ", ".join(unknown_keys))
+
+    auth_enabled = auth_config.get("auth_enabled", False)
+    if not isinstance(auth_enabled, bool):
+        return [f"auth_config.auth_enabled must be true or false (JSON boolean), got {auth_enabled!r}."]
+
+    if not auth_enabled:
         if allow_no_auth:
             return []
         return [
