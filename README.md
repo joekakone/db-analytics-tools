@@ -284,6 +284,22 @@ db_tools start --config config.json --address 127.0.0.1 --port 8050
 ```
 ![](https://joekakone.github.io/db-analytics-tools/static/img/db-analytics-tools-ui-screenshot.png)
 
+### Authentication
+The UI gives full access to the configured databases, Airflow instances and scheduled jobs, so it does not start without authentication. Enable it in the `auth_config` section of your config file:
+```json
+"auth_config": {
+    "auth_enabled": true,
+    "secret_question": "<your secret question>",
+    "secret_answer": "<your secret answer>",
+    "allowed_users": ["<username>"]
+}
+```
+To run the UI without authentication on purpose (e.g. on your own machine), add `--insecure-no-auth`: anyone who can reach the UI then gets full access.
+```sh
+db_tools start --config config.json --insecure-no-auth
+```
+By default the UI only listens on `127.0.0.1`. Use `--address 0.0.0.0` to make it reachable from other machines.
+
 
 ## Get started with the CLI
 DB Analytics Tools CLI is a command line interface (`db_analytics_tools.cli`) that allows you to run ETL pipelines and interact with the database without writing any code. Run the command below :
