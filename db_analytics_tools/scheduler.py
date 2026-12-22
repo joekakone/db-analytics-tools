@@ -77,6 +77,26 @@ def validate_command(cmd):
         if forbidden in cmd:
             raise ValueError(f"The command cannot contain {forbidden!r}.")
     return cmd
+
+
+# Commands the web UI may schedule: db_cli only, without shell operators
+DB_CLI_COMMAND = "db_cli"
+SHELL_OPERATORS = set(";&|`$<>(){}\\\n\r")
+
+
+def validate_db_cli_command(cmd):
+    """
+    Check that a command runs db_cli and nothing else (no command chaining, redirection or substitution).
+
+    :raises ValueError: If the command does not start with db_cli or contains shell operators.
+    """
+    cmd = str(cmd).strip()
+    operators = sorted(SHELL_OPERATORS.intersection(cmd))
+    if operators:
+        raise ValueError(f"The command cannot contain shell operators: {' '.join(map(repr, operators))}.")
+    if cmd.split(" ", 1)[0] != DB_CLI_COMMAND:
+        raise ValueError(f"Only {DB_CLI_COMMAND} commands can be scheduled.")
+    return validate_command(cmd)
 #####################################################################################################
 
 

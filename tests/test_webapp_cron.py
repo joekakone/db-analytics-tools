@@ -42,3 +42,29 @@ def test_scheduler_can_be_enabled(cron_manager):
     assert not app.exception
     cron_manager.assert_called_once()
     assert not any("scheduler is disabled" in info.value for info in app.info)
+
+
+def schedule_job(app, command):
+    inputs = {widget.label: widget for widget in app.text_input}
+    inputs["Command to Schedule"].input(command)
+    inputs["Cron Schedule"].input("0 2 * * *")
+    inputs["Unique Job Comment (ID)"].input("daily")
+    next(button for button in app.button if button.label == "Schedule Job").click()
+    return app.run()
+
+
+def test_scheduler_only_accepts_db_cli_commands(cron_manager):
+    app = schedule_job(run_app({"cron_enabled": True}), "db_cli --freq d; rm -rf ~")
+
+    assert not app.exception
+    cron_manager.return_value.create.assert_not_called()
+    assert any("shell operators" in error.value for error in app.error)
+
+
+def test_scheduler_creates_db_cli_jobs(cron_manager):
+    app = schedule_job(run_app({"cron_enabled": True}), "db_cli --freq d --functions prod.fn_a")
+
+    assert not app.exception
+    cron_manager.return_value.create.assert_called_once_with(
+        "db_cli --freq d --functions prod.fn_a", "0 2 * * *", comment="daily"
+    )
