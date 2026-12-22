@@ -9,6 +9,32 @@ from email.utils import formataddr, parseaddr
 from typing import Union, List
 
 
+_TRUE_VALUES = {"true", "yes", "y", "1", "on"}
+_FALSE_VALUES = {"false", "no", "n", "0", "off", ""}
+
+
+def _to_bool(value, name):
+    """
+    Convert a configuration flag to a boolean.
+
+    JSON configurations often hold flags as strings ("yes", "false"...): a plain bool()
+    would treat any non-empty string, including "no", as True.
+    """
+    if value is None:
+        return False
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in _TRUE_VALUES:
+            return True
+        if normalized in _FALSE_VALUES:
+            return False
+    raise ValueError(f"Invalid boolean value for {name}: {value!r}")
+
+
 class MailSender:
     """
     Class to handle secure email sending using SMTP with context management.
@@ -40,8 +66,13 @@ class MailSender:
         self.email_port = int(email_port)
         self.email_user = email_user
         self.email_password = email_password
-        self.email_use_tls = email_use_tls
-        self.email_use_ssl = email_use_ssl
+        self.email_use_tls = _to_bool(email_use_tls, "email_use_tls")
+        self.email_use_ssl = _to_bool(email_use_ssl, "email_use_ssl")
+        if self.email_use_tls and self.email_use_ssl:
+            raise ValueError(
+                "email_use_tls (STARTTLS, usually port 587) and email_use_ssl (implicit SSL, "
+                "usually port 465) are mutually exclusive: enable only one of them."
+            )
         self.email_timeout = email_timeout
         
         # Parse friendly name and email address from the custom sender configuration
