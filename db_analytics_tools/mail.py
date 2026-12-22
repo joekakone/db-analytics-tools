@@ -21,7 +21,8 @@ class MailSender:
         email_password: str, 
         email_use_tls: bool = True, 
         email_use_ssl: bool = False, 
-        email_from: str = None
+        email_from: str = None,
+        email_timeout: float = 30
     ):
         """
         Initialize the MailSender instance.
@@ -33,6 +34,7 @@ class MailSender:
         :param email_use_tls: Flag to enable Transport Layer Security (TLS).
         :param email_use_ssl: Flag to enable Secure Sockets Layer (SSL).
         :param email_from: Optional custom sender identity string (e.g., "Name <email@domain.com>").
+        :param email_timeout: Timeout in seconds for SMTP network operations (default 30).
         """
         self.email_host = email_host
         self.email_port = int(email_port)
@@ -40,6 +42,7 @@ class MailSender:
         self.email_password = email_password
         self.email_use_tls = email_use_tls
         self.email_use_ssl = email_use_ssl
+        self.email_timeout = email_timeout
         
         # Parse friendly name and email address from the custom sender configuration
         self.email_sender_name, self.email_sender_address = parseaddr(email_from)
@@ -58,9 +61,9 @@ class MailSender:
         print(f"Setting up the mail session {self.email_host}:{self.email_port}...")
         
         if self.email_use_ssl:
-            self.session = smtplib.SMTP_SSL(self.email_host, self.email_port)
+            self.session = smtplib.SMTP_SSL(self.email_host, self.email_port, timeout=self.email_timeout)
         else:
-            self.session = smtplib.SMTP(self.email_host, self.email_port)
+            self.session = smtplib.SMTP(self.email_host, self.email_port, timeout=self.email_timeout)
         
         if self.email_use_tls:
             self.session.starttls()

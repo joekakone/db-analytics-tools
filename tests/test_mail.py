@@ -41,3 +41,17 @@ def test_bcc_recipients_are_hidden_but_delivered():
     assert "hidden@example.com" in recipients  # delivered (SMTP envelope)
     assert "hidden@example.com" not in message  # not visible in the message itself
     assert "Cc: cc@example.com" in message
+
+
+def test_smtp_connection_has_a_timeout():
+    with mock.patch("db_analytics_tools.mail.smtplib.SMTP", side_effect=FakeSMTP) as smtp:
+        with make_sender(email_timeout=7):
+            pass
+    assert smtp.call_args.kwargs["timeout"] == 7
+
+
+def test_smtp_ssl_connection_has_a_default_timeout():
+    with mock.patch("db_analytics_tools.mail.smtplib.SMTP_SSL", side_effect=FakeSMTP) as smtp_ssl:
+        with make_sender(email_port=465, email_use_ssl=True, email_use_tls=False):
+            pass
+    assert smtp_ssl.call_args.kwargs["timeout"] == 30
