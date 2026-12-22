@@ -323,6 +323,24 @@ class DBAnalyticsUI:
 
 
     #################################################################################################################################
+    # Destructive actions
+    #################################################################################################################################
+    @staticmethod
+    def confirmed_button(label, confirmation, key):
+        """
+        A button for a destructive action: it stays disabled until its confirmation box is ticked.
+
+        :param label: Button label.
+        :param confirmation: Checkbox label naming what will be destroyed, e.g. "Drop table sales".
+        :param key: Unique widget key; include the target so that changing it clears the confirmation.
+        :return: True when the button is clicked.
+        """
+        confirmed = st.checkbox(confirmation, key=f"{key}__confirm")
+        return st.button(label, type="primary", width='stretch', disabled=not confirmed, key=key)
+    #################################################################################################################################
+
+
+    #################################################################################################################################
     # Defaut Content
     #################################################################################################################################
     def _render_default_view(self):
@@ -411,7 +429,7 @@ class DBAnalyticsUI:
                                 logger.info("Cron job '%s' disabled.", selected_job_id)
                                 st.success(f"Job {selected_job} disabled.")
 
-                        if st.button("🗑️ Delete Job", type="primary", width='stretch'):
+                        if self.confirmed_button("🗑️ Delete Job", f"Delete job {selected_job_id}", key=f"delete_job__{selected_job_id}"):
                             cron_manager.delete(comment=selected_job_id)
                             logger.warning("Cron job '%s' deleted.", selected_job_id)
                             st.error(f"Job {selected_job} deleted.")
@@ -1196,9 +1214,12 @@ class DBAnalyticsUI:
                         options=available_pids,
                         key="selected_pid_to_terminate"
                     )
+                    confirm_kill = st.checkbox("Confirm termination of this session")
                     submit_kill = st.form_submit_button("Terminate PID", type="secondary", width='stretch')
-                    
-                    if submit_kill:
+
+                    if submit_kill and not confirm_kill:
+                        st.error("Tick the confirmation box to terminate the session.")
+                    elif submit_kill:
                         target_pid = pid_to_kill
                         logger.warning("Terminating active database session PID %s", target_pid)
                         st.toast(f"Terminating PID {target_pid}...", icon="⚠️")
@@ -1218,7 +1239,7 @@ class DBAnalyticsUI:
                 st.subheader("Terminate group of sessions")
                 st.markdown('<div style="margin-bottom: 0.15rem;"><span style="font-size: 14px; margin-bottom: 0rem;">⚠️ Use with caution !</span></div>', unsafe_allow_html=True)
 
-                if st.button("🔥 Locked Sessions", type="primary", width='stretch'):
+                if self.confirmed_button("🔥 Locked Sessions", "Terminate all locked sessions", key="terminate_locked_sessions"):
                     logger.warning("Terminating ALL locked queries on the database.")
                     client.cancel_locked_queries()
                     st.session_state.active_sessions_df = None
@@ -1227,7 +1248,7 @@ class DBAnalyticsUI:
                     time.sleep(1)
                     st.rerun()
 
-                if st.button("🛑 All Sessions", type="primary", width='stretch'):
+                if self.confirmed_button("🛑 All Sessions", "Terminate all sessions", key="terminate_all_sessions"):
                     logger.warning("CRITICAL: Terminating ALL queries across the database.")
                     client.cancel_all_queries()
                     st.session_state.active_sessions_df = None
@@ -1313,7 +1334,7 @@ class DBAnalyticsUI:
 
             with c4:
                 st.markdown('<div style="margin-bottom: 0.15rem;"><span style="font-size: 14px; margin-bottom: 0rem;">⚠️ Use with caution !</span></div>', unsafe_allow_html=True)
-                if st.button("🗑️ Truncate Table", type="primary", width='stretch'):
+                if self.confirmed_button("🗑️ Truncate Table", f"Delete all rows of {selected_table}", key=f"truncate_table__{selected_table}"):
                     logger.warning("Truncating table '%s'", selected_table)
                     client.execute(f"TRUNCATE {selected_table}")
                     logger.info("Table '%s' truncated successfully", selected_table)
@@ -1325,7 +1346,7 @@ class DBAnalyticsUI:
                     time.sleep(1)
                     st.rerun()
 
-                if st.button("🗑️ Remove Table", type="primary", width='stretch'):
+                if self.confirmed_button("🗑️ Remove Table", f"Drop table {selected_table}", key=f"drop_table__{selected_table}"):
                     logger.warning("Dropping table '%s'", selected_table)
                     client.execute(f"DROP TABLE {selected_table}")
                     logger.info("Table '%s' dropped successfully", selected_table)
