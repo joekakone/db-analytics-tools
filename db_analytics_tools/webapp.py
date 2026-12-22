@@ -580,7 +580,8 @@ class DBAnalyticsUI:
                         database=db_database,
                         username=db_user,
                         password=db_pass,
-                        engine=db_engine
+                        engine=db_engine,
+                        trust_server_certificate=database_cfg.get("trust_server_certificate", False)
                     )
                     st.session_state.pipelines = self.get_pipelines(database_cfg.get("pipelines", []))
                     

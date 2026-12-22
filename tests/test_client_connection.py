@@ -6,6 +6,8 @@ the same SQLite database file, so the tests run without a PostgreSQL server whil
 exercising the real Client code paths.
 """
 import sqlite3
+import sys
+from unittest import mock
 
 import psycopg2
 import pytest
@@ -154,3 +156,29 @@ def test_connection_error_gives_the_cause(monkeypatch):
 
     assert "localhost:5432" in str(error.value)
     assert "pw" not in str(error.value).replace("password", "")
+
+
+class FakePyodbc:
+    """Records the ODBC connection strings."""
+
+    def __init__(self):
+        self.connection_strings = []
+
+    def drivers(self):
+        return ["ODBC Driver 18 for SQL Server"]
+
+    def connect(self, connection_string):
+        self.connection_strings.append(connection_string)
+        return mock.MagicMock()
+
+
+@pytest.mark.parametrize("trust, expected", [(None, False), (False, False), (True, True), ("yes", False)])
+def test_sql_server_certificate_is_validated_by_default(monkeypatch, trust, expected):
+    fake = FakePyodbc()
+    monkeypatch.setitem(sys.modules, "pyodbc", fake)
+    monkeypatch.setattr(utils.Client, "generate_uri", lambda self: None)
+    kwargs = {} if trust is None else {"trust_server_certificate": trust}
+
+    utils.Client("sqlserver", 1433, "dwh", "user", "pw", engine="mssql", **kwargs)
+
+    assert ("TrustServerCertificate=yes" in fake.connection_strings[0]) is expected

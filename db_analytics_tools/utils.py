@@ -63,9 +63,13 @@ class Client:
     :param engine: The database engine to use, currently supports 'postgres' and 'mssql'.
     :param keep_connection: If True, the connection will be maintained until explicitly closed. If False, the connection
                            will be opened and closed for each database operation (default is False).
+    :param trust_server_certificate: SQL Server only. If True, accept the server's TLS certificate without
+                           validating it (TrustServerCertificate=yes). Only for servers with a self-signed
+                           certificate on a trusted network: it allows man-in-the-middle attacks (default is False).
     """
 
-    def __init__(self, host, port, database, username, password, engine="postgres", keep_connection=False):
+    def __init__(self, host, port, database, username, password, engine="postgres", keep_connection=False,
+                 trust_server_certificate=False):
         self.host = host
         self.port = port
         self.database = database
@@ -73,6 +77,7 @@ class Client:
         self.password = password
         self.engine = engine
         self.keep_connection = keep_connection
+        self.trust_server_certificate = trust_server_certificate is True
         self.conn = None
         self.cursor = None
         self._sa_conn = None
@@ -112,7 +117,7 @@ class Client:
                         f"DATABASE={self.database};"
                         f"UID={self.username};"
                         f"PWD={self.password};"
-                        f"TrustServerCertificate=yes;"
+                        + ("TrustServerCertificate=yes;" if self.trust_server_certificate else "")
                     )
                     self.driver = driver
                     note = f'Successfully connected using driver: {driver}'
@@ -213,7 +218,7 @@ class Client:
                 uri,
                 connect_args={
                     "driver": f"{{{self.driver}}}",
-                    "TrustServerCertificate": "yes"
+                    **({"TrustServerCertificate": "yes"} if self.trust_server_certificate else {}),
                 }
             )
             self._sa_engine = engine
@@ -867,7 +872,7 @@ class Client:
             print("Canceled !")
 
 
-def create_client(host, port, database, username, password, engine, keep_connection):
+def create_client(host, port, database, username, password, engine, keep_connection, trust_server_certificate=False):
     """
     Creates a SQL Client instance for database operations.
 
@@ -883,6 +888,7 @@ def create_client(host, port, database, username, password, engine, keep_connect
     :param engine: str - The database engine to use; supported values are 'postgres' and 'mssql'.
     :param keep_connection: bool - If True, the connection will be maintained until explicitly closed.
                             If False, the connection will be opened and closed for each operation.
+    :param trust_server_certificate: bool - SQL Server only: accept the server certificate without validating it.
     :return: Client - A `Client` instance configured for interacting with the specified database.
     """
     client = Client(host=host,
@@ -891,7 +897,8 @@ def create_client(host, port, database, username, password, engine, keep_connect
                     username=username,
                     password=password,
                     engine=engine,
-                    keep_connection=keep_connection)
+                    keep_connection=keep_connection,
+                    trust_server_certificate=trust_server_certificate)
     return client
 
 
@@ -913,6 +920,8 @@ def create_client_from_config(config):
                    - engine: str - The database engine to use; supported values are 'postgres' and 'mssql'.
                    - keep_connection: bool - If True, the connection will be maintained until explicitly closed.
                                               If False, the connection will be opened and closed for each operation.
+                   - trust_server_certificate: bool - SQL Server only: accept the server certificate without
+                                              validating it (default False).
     :return: Client - A `Client` instance configured for interacting with the specified database.
     """
     client = Client(host=config.get("host"),
@@ -921,7 +930,8 @@ def create_client_from_config(config):
                     username=config.get("username"),
                     password=config.get("password"),
                     engine=config.get("engine"),
-                    keep_connection=config.get("keep_connection", False))
+                    keep_connection=config.get("keep_connection", False),
+                    trust_server_certificate=config.get("trust_server_certificate", False))
     return client
 
 

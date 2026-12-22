@@ -38,6 +38,7 @@ def settings(engine):
         "username": os.environ[f"{prefix}_USER"],
         "password": os.environ[f"{prefix}_PASSWORD"],
         "engine": engine,
+        **({"trust_server_certificate": True} if os.environ.get(f"{prefix}_TRUST_CERT") == "yes" else {}),
     }
 
 
