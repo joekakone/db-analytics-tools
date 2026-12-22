@@ -44,6 +44,15 @@ class ETL:
         self.client = client
 
     @staticmethod
+    def _is_date_only(value):
+        """Return True if `value` is a date without a time of day (e.g. '2026-01-01' or datetime.date)."""
+        if isinstance(value, datetime.datetime):
+            return False
+        if isinstance(value, datetime.date):
+            return True
+        return isinstance(value, str) and len(value.strip()) <= 10
+
+    @staticmethod
     def generate_date_range(start_date, stop_date=None, freq=None, dates=None, reverse=False, streamlit=False):
         """
         Generate a range of dates.
@@ -89,7 +98,10 @@ class ETL:
 
         # Generate continuous dates with formatted strings
         if freq.upper() == 'H':
-            stop_date_ajusted = pd.to_datetime(stop_date) + pd.Timedelta(hours=23)
+            stop_date_ajusted = pd.to_datetime(stop_date)
+            if ETL._is_date_only(stop_date):
+                # A plain date covers its 24 hours; a datetime is already the last hour to run
+                stop_date_ajusted += pd.Timedelta(hours=23)
             dates_ranges = pd.date_range(start=start_date, end=stop_date_ajusted, freq='h').strftime('%Y-%m-%d %H:%M:%S').tolist()
         else:
             dates_ranges = pd.date_range(start=start_date, end=stop_date, freq='D').strftime('%Y-%m-%d').tolist()

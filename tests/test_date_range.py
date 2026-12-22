@@ -27,3 +27,17 @@ def test_monthly_range_keeps_first_day_of_each_month():
     assert ETL.generate_date_range("2026-01-15", "2026-04-01", "m") == [
         "2026-02-01", "2026-03-01", "2026-04-01",
     ]
+
+
+def test_hourly_range_stops_at_the_given_hour():
+    # db_cli --freq h passes datetimes: the range must not run 23 hours past the stop
+    dates = ETL.generate_date_range("2026-01-01 08:00:00", "2026-01-01 10:00:00", "h")
+
+    assert dates == ["2026-01-01 08:00:00", "2026-01-01 09:00:00", "2026-01-01 10:00:00"]
+
+
+def test_hourly_range_accepts_date_objects():
+    import datetime
+    dates = ETL.generate_date_range(datetime.date(2026, 1, 1), datetime.date(2026, 1, 1), "h")
+
+    assert len(dates) == 24
