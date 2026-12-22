@@ -185,21 +185,43 @@ class Client:
         else:
             raise NotImplementedError("Engine not supported")
 
-    def execute(self, query, verbose=0):
+    def _run(self, query, params=None):
+        """
+        Run one statement on the DB-API connection and commit it.
+
+        If the statement fails, the transaction is rolled back (otherwise a kept PostgreSQL connection
+        stays in the "current transaction is aborted" state) and the error is raised again.
+        Without keep_connection, the connection is closed afterwards, whatever happened.
+
+        :param query: The SQL statement.
+        :param params: Optional parameters bound to the statement's placeholders (%s with psycopg2, ? with pyodbc).
+        """
+        if not self.keep_connection:
+            self.connect()
+        try:
+            if params is None:
+                self.cursor.execute(query)
+            else:
+                self.cursor.execute(query, params)
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+        finally:
+            if not self.keep_connection:
+                self.close()
+
+    def execute(self, query, verbose=0, params=None):
         """
         Execute an SQL query.
 
         :param query: The SQL query to execute.
         :param verbose: If set to 1, print the execution time.
+        :param params: Optional parameters bound to the query's placeholders (%s with psycopg2, ? with pyodbc).
         """
         start_time = datetime.datetime.now()
 
-        if not self.keep_connection:
-            self.connect()
-        self.cursor.execute(query.strip()) # Remove whitespace to prevent execution errors
-        self.conn.commit()
-        if not self.keep_connection:
-            self.close()
+        self._run(query.strip(), params)  # Remove whitespace to prevent execution errors
         duration = datetime.datetime.now() - start_time
         
         if verbose == 1:
@@ -241,12 +263,7 @@ class Client:
 
         start_time = datetime.datetime.now()
 
-        if not self.keep_connection:
-            self.connect()
-        self.cursor.execute(query)
-        self.conn.commit()
-        if not self.keep_connection:
-            self.close()
+        self._run(query)
         duration = datetime.datetime.now() - start_time
         
         if verbose == 1:
@@ -266,12 +283,7 @@ class Client:
 
         start_time = datetime.datetime.now()
 
-        if not self.keep_connection:
-            self.connect()
-        self.cursor.execute(query)
-        self.conn.commit()
-        if not self.keep_connection:
-            self.close()
+        self._run(query)
         duration = datetime.datetime.now() - start_time
         
         if verbose == 1:

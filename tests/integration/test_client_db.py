@@ -95,3 +95,15 @@ def test_dataframe_to_db_fail_keeps_the_table(make_client, table):
     with pytest.raises(ValueError):
         utils.dataframe_to_db(df, client, table, if_exists="fail")
     assert count(client, table) == 2
+
+
+def test_kept_connection_survives_a_failed_statement(make_client, table):
+    client = make_client(keep_connection=True)
+    create_and_fill(client, table)
+
+    with pytest.raises(Exception):
+        client.execute(f"INSERT INTO {table} (id, missing_column) VALUES (1, 'x')")
+
+    # Without a rollback, PostgreSQL refuses everything else: "current transaction is aborted"
+    client.execute(f"INSERT INTO {table} (id, label) VALUES (99, 'after error')")
+    assert count(make_client(), table) == 4

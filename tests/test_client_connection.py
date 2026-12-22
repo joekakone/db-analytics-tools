@@ -61,3 +61,55 @@ def test_chunked_read_works_after_execute(sqlite_backend, keep_connection):
     chunks = list(client.read_sql("select amount from sales order by amount", chunksize=1))
 
     assert [chunk["amount"].tolist() for chunk in chunks] == [[1], [2]]
+
+
+class RecordingConnection:
+    """A sqlite3 connection that records rollback() and close() calls."""
+
+    def __init__(self, conn, calls):
+        self._conn, self._calls = conn, calls
+
+    def __getattr__(self, name):
+        if name in ("rollback", "close", "commit"):
+            self._calls.append(name)
+        return getattr(self._conn, name)
+
+
+@pytest.fixture
+def recorded_calls(sqlite_backend, tmp_path, monkeypatch):
+    calls = []
+    connect = psycopg2.connect
+    monkeypatch.setattr(psycopg2, "connect", lambda **kwargs: RecordingConnection(connect(**kwargs), calls))
+    return calls
+
+
+@pytest.mark.parametrize("keep_connection", [False, True])
+def test_failed_statement_is_rolled_back(recorded_calls, keep_connection):
+    client = make_client(keep_connection=keep_connection)
+    recorded_calls.clear()
+
+    with pytest.raises(sqlite3.OperationalError):
+        client.execute("insert into missing_table values (1)")
+
+    assert "rollback" in recorded_calls
+    assert "commit" not in recorded_calls
+    # The client is still usable
+    client.execute("insert into sales values (1)")
+
+
+def test_connection_is_closed_after_a_failed_statement(recorded_calls):
+    client = make_client(keep_connection=False)
+    recorded_calls.clear()
+
+    with pytest.raises(sqlite3.OperationalError):
+        client.execute("insert into missing_table values (1)")
+
+    assert recorded_calls[-1] == "close"
+
+
+def test_execute_binds_parameters(sqlite_backend):
+    client = make_client(keep_connection=False)
+
+    client.execute("insert into sales values (?)", params=(42,))
+
+    assert sqlite_backend() == 1
