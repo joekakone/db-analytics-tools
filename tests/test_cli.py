@@ -94,3 +94,29 @@ def test_password_prompt_on_a_terminal(monkeypatch, etl_mocks):
     run_cli(monkeypatch, *BASE_ARGS)
 
     assert client_cls.call_args.kwargs["password"] == "typed"
+
+
+@pytest.mark.parametrize("bad_args", [["--freq", "x"], ["--start", "three"]])
+def test_invalid_arguments_are_rejected_before_connecting(monkeypatch, etl_mocks, bad_args):
+    client_cls, _ = etl_mocks
+    monkeypatch.setenv("DB_PASSWORD", "pw")
+
+    with pytest.raises(SystemExit) as exit_info:
+        run_cli(monkeypatch, *BASE_ARGS, *bad_args)
+
+    assert exit_info.value.code == 2
+    client_cls.assert_not_called()
+
+
+def test_frequency_is_case_insensitive(monkeypatch, etl_mocks):
+    _, etl_cls = etl_mocks
+    monkeypatch.setenv("DB_PASSWORD", "pw")
+
+    run_cli(monkeypatch, *BASE_ARGS, "--freq", "D")
+
+    assert etl_cls.return_value.run_multiple.call_args.kwargs["freq"] == "d"
+
+
+def test_compute_dates_rejects_unknown_frequency():
+    with pytest.raises(ValueError, match="Invalid frequency"):
+        cli.compute_dates("x", 3, 1)

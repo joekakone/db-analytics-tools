@@ -41,9 +41,7 @@ def compute_dates(freq, start, stop):
         start_date = (datetime.date.today() - datetime.timedelta(weeks=int(start))).strftime("%Y-%m-%d")
         stop_date = (datetime.date.today()  - datetime.timedelta(weeks=int(stop))).strftime("%Y-%m-%d")
     else:
-        # raise ValueError("Invalid frequency. Use 'D' for daily, 'M' for monthly, or 'W' for weekly.")
-        start_date = (datetime.date.today() - datetime.timedelta(days=1)).strftime("%Y-%m-%d")
-        stop_date = (datetime.date.today()  - datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+        raise ValueError(f"Invalid frequency {freq!r}. Use 'D' (daily), 'H' (hourly), 'W' (weekly) or 'M' (monthly).")
 
     return start_date, stop_date
 #####################################################################################################
@@ -101,9 +99,10 @@ def main():
     parser.add_argument("--password", help=argparse.SUPPRESS)  # Deprecated: visible in process lists and crontabs
 
     # Execution Parameters
-    parser.add_argument("--start", help="Start date. e.g. 3 for D-3", default=1, required=True)
-    parser.add_argument("--stop", help="Stop date. e.g. 1 for D-1", default=1, required=True)
-    parser.add_argument("--freq", help="Execution frequency", required=True)
+    parser.add_argument("--start", type=int, default=1, help="Start offset, e.g. 3 for D-3 (default: 1)")
+    parser.add_argument("--stop", type=int, default=1, help="Stop offset, e.g. 1 for D-1 (default: 1)")
+    parser.add_argument("--freq", type=str.lower, choices=["d", "h", "w", "m"], required=True,
+                        help="Execution frequency: d (daily), h (hourly), w (weekly) or m (monthly)")
     parser.add_argument("--functions", nargs='+', help="List of functions to run", required=True)
 
     args = parser.parse_args()
