@@ -1,0 +1,108 @@
+"""
+The UI must not be served without authentication unless explicitly started with --insecure-no-auth.
+"""
+import json
+import sys
+from unittest import mock
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+import db_analytics_tools.webapp as webapp
+
+
+AUTH_DISABLED = {"auth_config": {"auth_enabled": False}}
+AUTH_ENABLED = {"auth_config": {"auth_enabled": True, "secret_answer": "answer", "allowed_users": ["alice"]}}
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# check_auth_config
+# ---------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("config", [AUTH_DISABLED, {}, {"auth_config": {}}])
+def test_disabled_auth_is_refused_by_default(config):
+    errors = webapp.check_auth_config(config)
+
+    assert len(errors) == 1
+    assert "--insecure-no-auth" in errors[0]
+
+
+def test_disabled_auth_is_accepted_with_insecure_no_auth():
+    assert webapp.check_auth_config(AUTH_DISABLED, allow_no_auth=True) == []
+
+
+def test_enabled_auth_is_accepted():
+    assert webapp.check_auth_config(AUTH_ENABLED) == []
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# db_tools start (main)
+# ---------------------------------------------------------------------------------------------------------------------
+def run_main(tmp_path, monkeypatch, config, *extra_args):
+    config_file = tmp_path / "config.json"
+    config_file.write_text(json.dumps(config), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["db_tools", "start", "--config", str(config_file), *extra_args])
+    monkeypatch.delenv(webapp.INSECURE_NO_AUTH_ENV, raising=False)
+    with mock.patch.object(webapp.subprocess, "run") as run:
+        webapp.main()
+    return run
+
+
+def test_main_refuses_to_start_without_auth(tmp_path, monkeypatch, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        run_main(tmp_path, monkeypatch, AUTH_DISABLED)
+
+    assert exit_info.value.code == 2
+    assert "--insecure-no-auth" in capsys.readouterr().err
+
+
+def test_main_starts_without_auth_with_the_flag(tmp_path, monkeypatch):
+    run = run_main(tmp_path, monkeypatch, AUTH_DISABLED, "--insecure-no-auth")
+
+    run.assert_called_once()
+    assert run.call_args.kwargs["env"][webapp.INSECURE_NO_AUTH_ENV] == "1"
+
+
+def test_main_starts_with_auth_enabled(tmp_path, monkeypatch):
+    run = run_main(tmp_path, monkeypatch, AUTH_ENABLED)
+
+    run.assert_called_once()
+    assert webapp.INSECURE_NO_AUTH_ENV not in run.call_args.kwargs["env"]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Streamlit app (defense in depth: the app re-checks the configuration)
+# ---------------------------------------------------------------------------------------------------------------------
+def run_app(config):
+    script = (
+        "from db_analytics_tools.webapp import DBAnalyticsUI\n"
+        f"DBAnalyticsUI({config!r}).run()\n"
+    )
+    return AppTest.from_string(script, default_timeout=30).run()
+
+
+def test_app_refuses_to_serve_without_auth(monkeypatch):
+    monkeypatch.delenv(webapp.INSECURE_NO_AUTH_ENV, raising=False)
+
+    app = run_app(AUTH_DISABLED)
+
+    assert any("--insecure-no-auth" in error.value for error in app.error)
+    assert len(app.sidebar.button) == 0  # nothing of the UI is rendered
+
+
+def test_app_serves_guest_mode_with_insecure_no_auth(monkeypatch):
+    monkeypatch.setenv(webapp.INSECURE_NO_AUTH_ENV, "1")
+
+    app = run_app(AUTH_DISABLED)
+
+    # (Other errors may come from the environment, e.g. no crontab binary on Windows.)
+    assert not any("--insecure-no-auth" in error.value for error in app.error)
+    assert any("full access" in warning.value for warning in app.warning)
+
+
+def test_app_shows_login_form_when_auth_is_enabled(monkeypatch):
+    monkeypatch.delenv(webapp.INSECURE_NO_AUTH_ENV, raising=False)
+
+    app = run_app(AUTH_ENABLED)
+
+    assert not app.error
+    assert [button.label for button in app.button] == ["Login"]

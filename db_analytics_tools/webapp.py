@@ -46,6 +46,45 @@ logger = logging.getLogger("DBAnalyticsUI")
 
 
 #####################################################################################################################################
+# Authentication Configuration Checks
+#####################################################################################################################################
+# Set by `db_tools start --insecure-no-auth` for the Streamlit process it launches.
+INSECURE_NO_AUTH_ENV = "DB_TOOLS_INSECURE_NO_AUTH"
+
+
+def insecure_no_auth_allowed():
+    """
+    Return True when the UI was explicitly started without authentication (--insecure-no-auth).
+    """
+    return os.environ.get(INSECURE_NO_AUTH_ENV) == "1"
+
+
+def check_auth_config(config, allow_no_auth=False):
+    """
+    Check that the configuration protects the UI, which gives full access to databases,
+    Airflow and scheduled commands.
+
+    :param config: The UI configuration dictionary.
+    :param allow_no_auth: True when the UI was explicitly started with --insecure-no-auth.
+    :return: A list of error messages; empty when the UI can start.
+    """
+    auth_config = config.get("auth_config") or {}
+
+    if not auth_config.get("auth_enabled", False):
+        if allow_no_auth:
+            return []
+        return [
+            "Authentication is disabled: anyone who can reach the UI would get full access to the configured "
+            "databases, Airflow instances and scheduled jobs. Enable it in config.json "
+            "(auth_config.auth_enabled: true, with a secret_answer and allowed_users), or start the UI with "
+            "--insecure-no-auth to run it without authentication on purpose."
+        ]
+
+    return []
+#####################################################################################################################################
+
+
+#####################################################################################################################################
 # DB Analytics UI Class
 #####################################################################################################################################
 class DBAnalyticsUI:
@@ -157,15 +196,24 @@ class DBAnalyticsUI:
         Launch the Streamlit application.
         """
         st.set_page_config(page_title=self.app_title, page_icon=self.app_favicon, layout="wide")
-        
+
         #############################################################################################################################
         # 1. Authentication
         #############################################################################################################################
+        # Fail closed: never serve the UI with an unsafe authentication configuration,
+        # even when this script is started directly with `streamlit run`.
+        config_errors = check_auth_config(self.config, allow_no_auth=insecure_no_auth_allowed())
+        if config_errors:
+            for error in config_errors:
+                logger.error("Refusing to serve the UI: %s", error)
+                st.error(error, width='stretch')
+            return
+
         if (not self.auth_enabled) or (not self.check_auth()) or (not st.session_state.auth_status):
             if (not self.auth_enabled):
                 st.session_state.user = "Guest"
                 st.session_state.auth_status = True
-                st.warning("Authentication is disabled. Visitor access granted with limited functionality.", width='stretch')
+                st.warning("Authentication is disabled (--insecure-no-auth): anyone who can reach this page has full access.", width='stretch')
             else:
                 return
 
@@ -1751,12 +1799,23 @@ def main():
     parser.add_argument("--config", required=True, help="Path to the configuration file eg. config.json")
     parser.add_argument("--address", default="0.0.0.0", help="Server address to bind Streamlit (default: 0.0.0.0)")
     parser.add_argument("--port", type=int, default=8050, help="Server port to bind Streamlit (default: 8050)")
+    parser.add_argument(
+        "--insecure-no-auth", action="store_true",
+        help="Allow starting the UI with authentication disabled. Anyone who can reach the UI then gets full access."
+    )
 
     args = parser.parse_args()
 
     # Load the configuration
     with open(args.config, "r") as f:
         config_data = json.load(f)
+
+    # Fail fast, before launching Streamlit, if the UI would be served without protection
+    config_errors = check_auth_config(config_data, allow_no_auth=args.insecure_no_auth)
+    if config_errors:
+        parser.exit(2, "".join(f"error: {error}\n" for error in config_errors))
+    if args.insecure_no_auth:
+        logger.warning("Starting the UI with --insecure-no-auth: anyone who can reach it gets full access.")
 
     # Streamlit script content to initialize the app and run UI.start
     streamlit_script = f"""
@@ -1777,6 +1836,13 @@ app.run()
         temp_file.write(streamlit_script.encode("utf-8"))
         temp_filename = temp_file.name
 
+    # The app re-checks the authentication configuration: tell it whether --insecure-no-auth was given
+    env = dict(os.environ)
+    if args.insecure_no_auth:
+        env[INSECURE_NO_AUTH_ENV] = "1"
+    else:
+        env.pop(INSECURE_NO_AUTH_ENV, None)
+
     # Run Streamlit with the temporary file
     try:
         subprocess.run([
@@ -1784,7 +1850,7 @@ app.run()
             "--server.address", args.address,
             "--server.port", str(args.port),
             "--server.headless", "true"
-        ])
+        ], env=env)
     finally:
         if os.path.exists(temp_filename):
             os.remove(temp_filename)
