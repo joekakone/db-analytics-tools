@@ -47,3 +47,22 @@ def test_airflow_helpers_explain_the_missing_extra():
 
     assert result.returncode != 0
     assert 'db-analytics-tools[airflow]' in result.stderr
+
+
+def test_deprecated_airflow_alias():
+    code = (
+        "import warnings\n"
+        "warnings.simplefilter('error', DeprecationWarning)\n"
+        "try:\n"
+        "    import db_analytics_tools.airflow\n"
+        "except DeprecationWarning as w:\n"
+        "    print(w)\n"
+        "warnings.simplefilter('ignore', DeprecationWarning)\n"
+        "import importlib, db_analytics_tools.airflow_api as api\n"
+        "alias = importlib.import_module('db_analytics_tools.airflow')\n"
+        "assert alias.AirflowRESTAPI is api.AirflowRESTAPI\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+
+    assert result.returncode == 0, result.stderr
+    assert "db_analytics_tools.airflow_api" in result.stdout
