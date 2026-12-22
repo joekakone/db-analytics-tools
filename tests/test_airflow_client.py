@@ -39,3 +39,25 @@ def test_get_does_not_send_credentials(http):
     assert "data" not in kwargs and "json" not in kwargs
     assert "s3cret" not in repr(http.get.call_args)
     assert kwargs["headers"]["Authorization"] == "Bearer token-123"
+
+
+def test_headers_are_not_shared_between_instances(http):
+    http.post.side_effect = [
+        _response(payload={"access_token": "token-alice"}),
+        _response(payload={"access_token": "token-bob"}),
+    ]
+
+    alice = make_client(username="alice")
+    bob = make_client(username="bob")
+
+    assert alice.headers["Authorization"] == "Bearer token-alice"
+    assert bob.headers["Authorization"] == "Bearer token-bob"
+    assert "Authorization" not in af.AirflowRESTAPI.headers
+
+
+def test_v1_headers_are_not_shared_between_instances():
+    first = af.AirflowRESTAPIV1("http://airflow:8080/api/v1/", "alice", "pw")
+    first.headers["X-Test"] = "1"
+
+    assert "X-Test" not in af.AirflowRESTAPIV1("http://airflow:8080/api/v1/", "bob", "pw").headers
+    assert "X-Test" not in af.AirflowRESTAPIV1.headers

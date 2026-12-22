@@ -49,6 +49,8 @@ class AirflowRESTAPIV1:
         self.username = username
         self.password = password
         self.auth = HTTPBasicAuth(username, password)
+        # Per-instance copy, so that instances never share mutable headers.
+        self.headers = dict(type(self).headers)
 
     def get(self, endpoint):
         """
@@ -209,6 +211,8 @@ class AirflowRESTAPI:
         self.password = password
         
         self.auth = HTTPBasicAuth(username, password)
+        # Per-instance copy: the class-level dict must not hold (and share) a bearer token.
+        self.headers = dict(type(self).headers)
         self.data = {"username": self.username, "password": self.password}
         self.token = self.get_token(endpoint="auth/token")
         self.headers["Authorization"] = f"Bearer {self.token}"
