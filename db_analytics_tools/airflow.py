@@ -37,15 +37,17 @@ class AirflowRESTAPIV1:
 
     headers = {"Content-Type": "application/json"}
 
-    def __init__(self, api_url, username, password):
+    def __init__(self, api_url, username, password, timeout=30):
         """
         Initializes the AirflowRESTAPI instance with API credentials.
 
         :param api_url: Base URL of the Airflow API.
         :param username: Airflow API username.
         :param password: Airflow API password.
+        :param timeout: Timeout in seconds for each HTTP request (default 30).
         """
         self.api_url = api_url
+        self.timeout = timeout
         self.username = username
         self.password = password
         self.auth = HTTPBasicAuth(username, password)
@@ -60,7 +62,7 @@ class AirflowRESTAPIV1:
         :return: Parsed JSON response or an empty dictionary on failure.
         """
         url = urllib.parse.urljoin(self.api_url, endpoint)
-        response = requests.get(url, headers=self.headers, auth=self.auth)
+        response = requests.get(url, headers=self.headers, auth=self.auth, timeout=self.timeout)
 
         if response.status_code == 200:
             return response.json()
@@ -77,7 +79,7 @@ class AirflowRESTAPIV1:
         :return: Parsed JSON response or an empty dictionary on failure.
         """
         url = urllib.parse.urljoin(self.api_url, endpoint)
-        response = requests.post(url, json=data, headers=self.headers, auth=self.auth)
+        response = requests.post(url, json=data, headers=self.headers, auth=self.auth, timeout=self.timeout)
 
         if response.status_code in [200, 201]:
             return response.json()
@@ -197,15 +199,17 @@ class AirflowRESTAPI:
         'Content-Type': 'application/json'
     }
 
-    def __init__(self, base_url, api_endpoint, username, password):
+    def __init__(self, base_url, api_endpoint, username, password, timeout=30):
         """
         Initializes the AirflowRESTAPI instance with API credentials.
 
         :param api_url: Base URL of the Airflow API.
         :param username: Airflow API username.
         :param password: Airflow API password.
+        :param timeout: Timeout in seconds for each HTTP request (default 30).
         """
         self.base_url = base_url
+        self.timeout = timeout
         self.api_url = urllib.parse.urljoin(base_url, api_endpoint)
         self.username = username
         self.password = password
@@ -225,7 +229,7 @@ class AirflowRESTAPI:
         url = urllib.parse.urljoin(self.base_url, endpoint)
         
         # Send the POST request
-        response = requests.post(url, headers=self.headers, data=json.dumps(self.data))
+        response = requests.post(url, headers=self.headers, data=json.dumps(self.data), timeout=self.timeout)
         
         # Raise an exception for bad status codes (4xx or 5xx)
         response.raise_for_status()
@@ -249,7 +253,7 @@ class AirflowRESTAPI:
         """
         url = urllib.parse.urljoin(self.api_url, endpoint)
         # Authentication relies on the bearer token only: never send credentials in the request body.
-        response = requests.get(url, headers=self.headers)
+        response = requests.get(url, headers=self.headers, timeout=self.timeout)
 
         if response.status_code == 200:
             return response.json()
@@ -268,7 +272,7 @@ class AirflowRESTAPI:
         url = urllib.parse.urljoin(self.api_url, endpoint)
         # response = requests.post(url, json=data, headers=self.headers, auth=self.auth)
         # response = requests.post(url, json=data, headers=self.headers, data=json.dumps(self.data))
-        response = requests.post(url, json=data, headers=self.headers)
+        response = requests.post(url, json=data, headers=self.headers, timeout=self.timeout)
 
         if response.status_code in [200, 201]:
             return response.json()

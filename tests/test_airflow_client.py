@@ -61,3 +61,24 @@ def test_v1_headers_are_not_shared_between_instances():
 
     assert "X-Test" not in af.AirflowRESTAPIV1("http://airflow:8080/api/v1/", "bob", "pw").headers
     assert "X-Test" not in af.AirflowRESTAPIV1.headers
+
+
+def test_every_request_has_a_timeout(http):
+    client = af.AirflowRESTAPI("http://airflow:8080", "api/v2/", "alice", "pw", timeout=5)
+
+    client.get("dags")
+    client.post("dags/my_dag/dagRuns", data={})
+
+    calls = http.post.call_args_list + http.get.call_args_list
+    assert len(calls) == 3  # token + get + post
+    assert all(call.kwargs.get("timeout") == 5 for call in calls)
+
+
+def test_v1_every_request_has_a_timeout(http):
+    client = af.AirflowRESTAPIV1("http://airflow:8080/api/v1/", "alice", "pw")
+
+    client.get("dags")
+    client.post("dags/my_dag/dagRuns", data={})
+
+    calls = http.post.call_args_list + http.get.call_args_list
+    assert all(call.kwargs.get("timeout") == 30 for call in calls)
