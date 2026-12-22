@@ -1346,6 +1346,14 @@ class DBAnalyticsUI:
             logger.error("Error accessing or modifying tables: %s", e, exc_info=True)
             st.error(f"Erreur d'accès aux tables : {e}")
     
+    # File upload: what to do when the destination table exists (first option: the default)
+    UPLOAD_IF_EXISTS = {
+        "fail": "Stop: do not change an existing table",
+        "append": "Append the rows to the table",
+        "truncate": "Delete the existing rows first (TRUNCATE)",
+        "replace": "Drop and recreate the table",
+    }
+
     @st.fragment
     def db_page_migration(self):
         """
@@ -1430,7 +1438,10 @@ class DBAnalyticsUI:
                 
                     # Destination table
                     destination_table = st.text_input("Destination Table")
-                    
+                    if_exists = st.selectbox(
+                        "If the table exists", options=list(self.UPLOAD_IF_EXISTS), format_func=self.UPLOAD_IF_EXISTS.get
+                    )
+
                     if st.button("Upload Data"):
                         if not destination_table.strip():
                             st.error("Please enter a valid destination table.")
@@ -1444,7 +1455,7 @@ class DBAnalyticsUI:
                                         dataframe=upload_file_preview,
                                         db_client=client,
                                         destination_table=destination_table,
-                                        if_exists="replace", ## Ensure table is truncated if needed
+                                        if_exists=if_exists,
                                         chunksize=50000
                                     )
                                 elapsed = time.time() - t_start
