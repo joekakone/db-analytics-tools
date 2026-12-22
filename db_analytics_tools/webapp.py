@@ -718,6 +718,27 @@ class DBAnalyticsUI:
         
         return output_pipelines
     
+    @staticmethod
+    def background_etl(client):
+        """
+        Create an ETL with its own database client, for a pipeline run in a background thread.
+
+        A DB-API connection must not be used by two threads at once: the background run must not share
+        the client that the UI keeps using.
+
+        :param client: The client of the UI session.
+        :return: An ETL on a new client with the same connection settings.
+        """
+        return dbi.ETL(db.Client(
+            host=client.host,
+            port=client.port,
+            database=client.database,
+            username=client.username,
+            password=client.password,
+            engine=client.engine,
+            keep_connection=client.keep_connection,
+        ))
+
     def process_function(self, selected_pipeline, start_date, stop_date, freq, reverse=False, pause=0, retries=0, mode="function", session_state=None, mail_notification=False, streamlit=True):
         """
         Executes the selected pipeline with the provided parameters.
@@ -1110,7 +1131,8 @@ class DBAnalyticsUI:
             try:
                 # Run in background if custom and option selected
                 if run_background:
-                    threading.Thread(target=self.process_function, kwargs={
+                    state_copy["etl"] = self.background_etl(st.session_state.current_client)
+                    threading.Thread(target=self.process_function, daemon=True, kwargs={
                         "selected_pipeline": selected_pipeline.strip(),
                         "start_date": start_date,
                         "stop_date": stop_date,
