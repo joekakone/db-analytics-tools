@@ -295,11 +295,15 @@ db_tools start --config config.json --address 127.0.0.1 --port 8050
 ## Get started with the CLI
 DB Analytics Tools CLI is a command line interface (`db_analytics_tools.cli`) that allows you to run ETL pipelines and interact with the database without writing any code. Run the command below :
 ```sh
-db_cli --engine greenplum --host localhost --port 5432 --database cdrfw --user joekakone --password mypassword --start 3 --stop 1 --freq m --functions prod.fn_preprocess_sales prod.fn_agregate_sales
+export DB_PASSWORD='<your password>'
+db_cli --engine postgres --host localhost --port 5432 --database dwh --username etl --start 3 --stop 1 --freq m --functions prod.fn_sales prod.fn_sales_monthly
 ```
-Possible to redirect output to a log file
+- The password is read from `--password-file <file>`, then from the `DB_PASSWORD` environment variable, then asked interactively. The former `--password` option still works but is deprecated: the password would be visible in the process list and in crontabs.
+- `--freq` is `d` (daily), `h` (hourly), `w` (weekly) or `m` (monthly); `--start` and `--stop` count back from now in that unit (default: 1), e.g. `--freq d --start 3 --stop 1` runs D-3 to D-1.
+
+Possible to redirect output to a log file, e.g. in a crontab where `DB_PASSWORD` is not set:
 ```sh
-db_cli --engine greenplum --host localhost --port 5432 --database cdrfw --user joekakone --password mypassword --start 3 --stop 1 --freq m --functions prod.fn_preprocess_sales prod.fn_agregate_sales >> /app/01.log
+db_cli --engine postgres --host localhost --port 5432 --database dwh --username etl --password-file ~/.db_password --start 3 --stop 1 --freq m --functions prod.fn_sales prod.fn_sales_monthly >> /app/01.log
 ```
 
 
