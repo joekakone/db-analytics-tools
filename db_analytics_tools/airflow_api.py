@@ -6,16 +6,7 @@
     This module provides a class for interacting with the Apache Airflow REST API.
 """
 
-#####################################################################################################################################
-# Hide
 import os
-import sys
-current_dir = os.path.dirname(os.path.abspath(__file__))
-if current_dir in sys.path:
-    sys.path.remove(current_dir)
-#####################################################################################################################################
-
-
 import json
 import datetime
 import urllib
@@ -23,8 +14,6 @@ import urllib
 import pandas as pd
 import requests
 from requests.auth import HTTPBasicAuth
-from airflow.providers.common.sql.hooks.sql import DbApiHook
-from airflow.exceptions import AirflowNotFoundException
 
 import db_analytics_tools as db
 
@@ -431,6 +420,15 @@ def create_client_from_airflow(airflow_conn_id):
     param airflow_conn_id: Airflow connection ID.
     return: Database client instance.
     """
+    # Apache Airflow is only needed here: import it on demand (extra "airflow")
+    try:
+        from airflow.exceptions import AirflowNotFoundException
+        from airflow.providers.common.sql.hooks.sql import DbApiHook
+    except ImportError as e:
+        raise ImportError(
+            'create_client_from_airflow() needs Apache Airflow: pip install "db-analytics-tools[airflow]"'
+        ) from e
+
     # Retrieve connection from Airflow
     try:
         conn_hook = DbApiHook.get_connection(conn_id=airflow_conn_id)

@@ -1,0 +1,49 @@
+"""
+Modules that do not need an optional dependency must import without it.
+"""
+import subprocess
+import sys
+
+import pytest
+
+# Each module is imported in a fresh interpreter where the listed packages cannot be imported
+CASES = [
+    ("db_analytics_tools.airflow_api", ["airflow"]),
+]
+
+
+def import_without(module, blocked):
+    code = (
+        "import sys\n"
+        "class Block:\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        f"        if name.split('.')[0] in {blocked!r}:\n"
+        "            raise ImportError(f'{name} is blocked for this test')\n"
+        "sys.meta_path.insert(0, Block())\n"
+        f"import {module}\n"
+    )
+    return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+
+
+@pytest.mark.parametrize("module, blocked", CASES)
+def test_module_imports_without_optional_dependency(module, blocked):
+    result = import_without(module, blocked)
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_airflow_helpers_explain_the_missing_extra():
+    code = (
+        "import sys\n"
+        "class Block:\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name.split('.')[0] == 'airflow':\n"
+        "            raise ImportError('blocked')\n"
+        "sys.meta_path.insert(0, Block())\n"
+        "from db_analytics_tools.airflow_api import create_client_from_airflow\n"
+        "create_client_from_airflow('my_conn')\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+
+    assert result.returncode != 0
+    assert 'db-analytics-tools[airflow]' in result.stderr
