@@ -244,7 +244,8 @@ class AirflowRESTAPI:
         :return: Parsed JSON response or an empty dictionary on failure.
         """
         url = urllib.parse.urljoin(self.api_url, endpoint)
-        response = requests.get(url, headers=self.headers, data=json.dumps(self.data))
+        # Authentication relies on the bearer token only: never send credentials in the request body.
+        response = requests.get(url, headers=self.headers)
 
         if response.status_code == 200:
             return response.json()
