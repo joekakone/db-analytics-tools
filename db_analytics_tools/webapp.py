@@ -737,6 +737,7 @@ class DBAnalyticsUI:
             password=client.password,
             engine=client.engine,
             keep_connection=client.keep_connection,
+            trust_server_certificate=client.trust_server_certificate,
         ))
 
     def process_function(self, selected_pipeline, start_date, stop_date, freq, reverse=False, pause=0, retries=0, mode="function", session_state=None, mail_notification=False, streamlit=True):
