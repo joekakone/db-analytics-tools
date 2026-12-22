@@ -7,7 +7,7 @@ import re
 import pandas as pd
 import sqlalchemy
 
-from db_analytics_tools.airflow import bulk_insert_dataframe_db_to_db
+from db_analytics_tools.airflow_api import bulk_insert_dataframe_db_to_db
 
 
 SOURCE = pd.DataFrame({

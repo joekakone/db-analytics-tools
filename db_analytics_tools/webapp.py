@@ -30,7 +30,7 @@ from psycopg2 import OperationalError
 
 import db_analytics_tools as db
 import db_analytics_tools.integration as dbi
-from db_analytics_tools.airflow import AirflowRESTAPI
+from db_analytics_tools.airflow_api import AirflowRESTAPI
 from db_analytics_tools.scheduler import CronManager
 from db_analytics_tools.mail import MailSender
 
