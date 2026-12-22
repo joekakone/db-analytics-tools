@@ -179,3 +179,14 @@ def test_main_listens_on_localhost_by_default(tmp_path, monkeypatch):
 
     command = run.call_args.args[0]
     assert command[command.index("--server.address") + 1] == "127.0.0.1"
+
+
+def test_user_name_and_logo_are_html_escaped(monkeypatch):
+    monkeypatch.setenv(webapp.INSECURE_NO_AUTH_ENV, "1")
+    config = dict(AUTH_DISABLED, app_logo='x.png" onerror="alert(1)')
+
+    app = run_app(config)
+
+    sidebar_html = " ".join(markdown.value for markdown in app.sidebar.markdown)
+    assert 'onerror="alert(1)"' not in sidebar_html
+    assert "x.png&quot; onerror=&quot;alert(1)" in sidebar_html

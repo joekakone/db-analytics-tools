@@ -13,6 +13,7 @@
 #####################################################################################################################################
 import os
 import io
+import html
 import hmac
 import json
 import time
@@ -277,7 +278,7 @@ class DBAnalyticsUI:
         if not st.session_state.auth_status:
             col1, col2, col3 = st.columns([1, 2, 1])
             with col2:
-                st.markdown(f'<div style="text-align: center;"><img src="{self.app_logo}" width="150"></div>', unsafe_allow_html=True)
+                st.markdown(f'<div style="text-align: center;"><img src="{html.escape(self.app_logo, quote=True)}" width="150"></div>', unsafe_allow_html=True)
                 st.markdown('<h1 style="text-align: center;">Authentication 🔒</h1>', unsafe_allow_html=True)
                 
                 # Credentials Form
@@ -327,8 +328,8 @@ class DBAnalyticsUI:
             st.markdown(f'<h2 style="text-align: center;">DB Analytics Tools</h2>', unsafe_allow_html=True)
             st.markdown(f'<p style="text-align: center;">Speed up your analytics workflows</p>', unsafe_allow_html=True)
             if self.app_logo:
-                st.markdown(f'<div style="text-align: center;"><img src="{self.app_logo}" width="150"></div>', unsafe_allow_html=True)
-            st.markdown(f'<p style="text-align: center;">Hello <strong>{st.session_state.user}</strong></p>', unsafe_allow_html=True)
+                st.markdown(f'<div style="text-align: center;"><img src="{html.escape(self.app_logo, quote=True)}" width="150"></div>', unsafe_allow_html=True)
+            st.markdown(f'<p style="text-align: center;">Hello <strong>{html.escape(str(st.session_state.user))}</strong></p>', unsafe_allow_html=True)
             #########################################################################################################################
             
             
