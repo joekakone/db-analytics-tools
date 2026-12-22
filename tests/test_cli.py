@@ -144,3 +144,13 @@ def test_hourly_offsets_are_whole_hours():
     now = datetime.datetime(2026, 1, 1, 10, 37, 12)
 
     assert cli.compute_dates("h", 3, 1, now=now) == ("2026-01-01 07:00:00", "2026-01-01 09:00:00")
+
+
+@pytest.mark.parametrize("extra, expected", [([], False), (["--trust-server-certificate"], True)])
+def test_trust_server_certificate_option(monkeypatch, etl_mocks, extra, expected):
+    client_cls, _ = etl_mocks
+    monkeypatch.setenv("DB_PASSWORD", "pw")
+
+    run_cli(monkeypatch, *BASE_ARGS, *extra)
+
+    assert client_cls.call_args.kwargs["trust_server_certificate"] is expected
