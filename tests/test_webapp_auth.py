@@ -34,6 +34,20 @@ def test_enabled_auth_is_accepted():
     assert webapp.check_auth_config(AUTH_ENABLED) == []
 
 
+@pytest.mark.parametrize("auth_config, expected", [
+    ({"auth_enabled": True, "allowed_users": ["alice"]}, "secret_answer"),
+    ({"auth_enabled": True, "secret_answer": "  ", "allowed_users": ["alice"]}, "secret_answer"),
+    ({"auth_enabled": True, "secret_answer": "answer"}, "allowed_users"),
+    ({"auth_enabled": True, "secret_answer": "answer", "allowed_users": []}, "allowed_users"),
+    ({"auth_enabled": True, "secret_answer": "answer", "allowed_users": [""]}, "allowed_users"),
+])
+def test_enabled_auth_requires_an_answer_and_users(auth_config, expected):
+    errors = webapp.check_auth_config({"auth_config": auth_config})
+
+    assert len(errors) == 1
+    assert expected in errors[0]
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # db_tools start (main)
 # ---------------------------------------------------------------------------------------------------------------------

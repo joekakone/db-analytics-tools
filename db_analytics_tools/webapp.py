@@ -80,7 +80,13 @@ def check_auth_config(config, allow_no_auth=False):
             "--insecure-no-auth to run it without authentication on purpose."
         ]
 
-    return []
+    errors = []
+    if not str(auth_config.get("secret_answer") or "").strip():
+        errors.append("auth_config.secret_answer is empty: set the answer users must give to log in.")
+    allowed_users = auth_config.get("allowed_users")
+    if not isinstance(allowed_users, list) or not any(str(user).strip() for user in allowed_users):
+        errors.append("auth_config.allowed_users must list at least one user name.")
+    return errors
 #####################################################################################################################################
 
 
@@ -261,13 +267,13 @@ class DBAnalyticsUI:
                     if user == "" or answer == "":
                         logger.warning("Login attempt with missing credentials.")
                         st.error("Missing credentials!", width='stretch')
-                    elif not (user in self.allowed_users or self.allowed_users == []):
+                    elif user not in self.allowed_users:
                         logger.warning("Unauthorized login attempt for user: %s", user)
                         st.error("You are not allowed ! Please contact the administrator.", width='stretch')
                     elif not accept:
                         logger.warning("Login rejected for user %s: terms and conditions not accepted.", user)
                         st.error("You must accept the terms and conditions to get access to the application.", width='stretch')
-                    elif answer.lower() == expected_answer.lower() and (user in self.allowed_users or self.allowed_users == []):
+                    elif answer.lower() == expected_answer.lower() and user in self.allowed_users:
                         logger.info("User '%s' authenticated successfully.", user)
                         st.session_state.auth_status = True
                         st.session_state.user = user
