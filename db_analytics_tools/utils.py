@@ -11,6 +11,7 @@
 #####################################################################################################
 # Package Imports
 #####################################################################################################
+import re
 import urllib
 import datetime
 import json
@@ -37,6 +38,47 @@ PRIVILEGES = {
     "delete": "delete",
     "all": "all privileges"
 }
+
+
+# A part of an identifier that needs no quoting: PostgreSQL folds it to lower case, as when written by hand
+SIMPLE_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]*$")
+IDENTIFIER_PART = re.compile(r'"(?:[^"]|"")*"|\[(?:[^\]]|\]\])*\]|[^.]+')
+
+
+def quote_ident(name, engine="postgres"):
+    """
+    Make a table, schema or user name safe to put in an SQL statement.
+
+    A schema-qualified name ("sales.orders") is handled part by part. Parts that are plain identifiers
+    (letters, digits, '_' or '$', not starting with a digit) and parts already quoted are kept as written;
+    the others are quoted ("..." for PostgreSQL and Greenplum, [...] for SQL Server) with the quote
+    characters doubled, so that they cannot end the identifier and inject SQL.
+
+    :param name: The identifier, optionally qualified with up to 2 dots, e.g. 'db.schema.table'.
+    :param engine: 'postgres', 'greenplum' or 'mssql'.
+    :return: The identifier, safe to use in SQL.
+    :raises ValueError: If the name is empty or has more than 3 parts.
+    """
+    name = str(name).strip()
+    parts = IDENTIFIER_PART.findall(name)
+    if not parts or ".".join(parts) != name or len(parts) > 3:
+        raise ValueError(f"Invalid SQL identifier: {name!r}")
+
+    quoted = []
+    for part in parts:
+        if SIMPLE_IDENTIFIER.match(part):
+            quoted.append(part)
+        elif engine == "mssql":
+            if part.startswith("[") and part.endswith("]"):
+                quoted.append(part)
+            else:
+                quoted.append("[" + part.replace("]", "]]") + "]")
+        else:
+            if part.startswith('"') and part.endswith('"') and len(part) > 1:
+                quoted.append(part)
+            else:
+                quoted.append('"' + part.replace('"', '""') + '"')
+    return ".".join(quoted)
 
 
 def _privilege(level):
@@ -300,7 +342,8 @@ class Client:
         :param verbose: If set to 1, print the execution time.
         :raises ValueError: If the level is not supported.
         """
-        query = "grant " + _privilege(level) + " on " + table_name + " to " + username + ";"
+        query = ("grant " + _privilege(level) + " on " + quote_ident(table_name, self.engine)
+                 + " to " + quote_ident(username, self.engine) + ";")
 
         start_time = datetime.datetime.now()
 
@@ -320,7 +363,8 @@ class Client:
         :param verbose: If set to 1, print the execution time.
         :raises ValueError: If the level is not supported.
         """
-        query = "revoke " + _privilege(level) + " on " + table_name + " from " + username + ";"
+        query = ("revoke " + _privilege(level) + " on " + quote_ident(table_name, self.engine)
+                 + " from " + quote_ident(username, self.engine) + ";")
 
         start_time = datetime.datetime.now()
 
@@ -338,6 +382,7 @@ class Client:
         :param n: The number of rows to include in the sample (default is 100).
         :return: A Pandas DataFrame containing the sampled rows from the specified table.
         """
+        table_name, n = quote_ident(table_name, self.engine), int(n)
         if self.engine in ("postgres", "greenplum"):
             query = f"select * from {table_name} limit {n};"
         elif self.engine == "mssql":
@@ -850,6 +895,7 @@ class Client:
         :param session_id: The session ID of the query to cancel.
         :param verbose: If set to 1, print the execution time.
         """
+        session_id = int(session_id)  # Only a number: it is written into the statement
         if self.engine in ("postgres", "greenplum"):
             query = f"select pg_terminate_backend({session_id});"
         elif self.engine == "mssql":
@@ -946,10 +992,8 @@ def truncate_table(db_client, table_name, if_exists):
     """
     
     if if_exists == "truncate":
-        if db_client.engine in ("postgres", "greenplum"):
-            sql = f"TRUNCATE TABLE {table_name};"
-        elif db_client.engine == "mssql":
-            sql = f"TRUNCATE TABLE {table_name};"
+        if db_client.engine in ("postgres", "greenplum", "mssql"):
+            sql = f"TRUNCATE TABLE {quote_ident(table_name, db_client.engine)};"
         else:
             raise NotImplementedError("Engine not supported for truncate operation")
         
