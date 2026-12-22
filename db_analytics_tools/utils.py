@@ -257,7 +257,7 @@ class Client:
             "delete": "delete",
             "all": "all privileges"
         }
-        query = "revoke " + mapping[level] + " from " + username + " on " + table_name + ";"
+        query = "revoke " + mapping[level] + " on " + table_name + " from " + username + ";"
 
         start_time = datetime.datetime.now()
 
