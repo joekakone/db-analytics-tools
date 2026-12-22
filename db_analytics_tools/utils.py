@@ -73,6 +73,9 @@ class Client:
         self.password = password
         self.engine = engine
         self.keep_connection = keep_connection
+        self.conn = None
+        self.cursor = None
+        self._sa_conn = None
         # Test Connection #
         self.test_connection()
         # Generate URI #
@@ -138,37 +141,67 @@ class Client:
         try:
             self.connect(verbose=verbose)
             if not self.keep_connection:
-                self.close()
+                self._disconnect()
         except Exception:
             raise Exception("Something went wrong! Verify database info and credentials.")
 
+    def _disconnect(self):
+        """
+        Close the DB-API connection, if it is open.
+        """
+        cursor, conn = self.cursor, self.conn
+        self.cursor, self.conn = None, None
+        if cursor is not None:
+            cursor.close()
+        if conn is not None:
+            conn.close()
+
     def close(self, verbose=0):
         """
-        Close the database connection.
+        Close all the client's connections: the DB-API connection and the SQLAlchemy connection used
+        for chunked reads. Closing twice is harmless, and the client reconnects if it is used again.
 
         :param verbose: If set to 1, print a success message upon closing the connection.
         """
-        self.cursor.close()
-        self.conn.close()
-        
+        self._disconnect()
+        if self._sa_conn is not None:
+            self._sa_conn.close()
+            self._sa_conn = None
+        if getattr(self, "_sa_engine", None) is not None:
+            self._sa_engine.dispose()
+
         if verbose == 1:
             print('Connection closed successfully!')
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
+        return False
+
+    def _streaming_connection(self):
+        """
+        Return the SQLAlchemy connection used for chunked reads, opening it on first use.
+        """
+        if self._sa_conn is None or self._sa_conn.closed:
+            self._sa_conn = self._sa_engine.connect().execution_options(stream_results=True)
+        return self._sa_conn
 
     def generate_uri(self):
         """
         Generate a connection URI based on the provided parameters.
 
-        Also opens the SQLAlchemy connection used for chunked reads (`self._sa_conn`).
-        It is kept separate from `self.conn`, which is the DBAPI connection used by
-        execute(), grant() and revoke().
+        Also creates the SQLAlchemy engine used for chunked reads (`self._sa_engine`); its connection
+        is opened on the first chunked read. It is kept separate from `self.conn`, which is the DBAPI
+        connection used by execute(), grant() and revoke().
         """
         password = urllib.parse.quote(self.password)
         
         if self.engine in ("postgres", "greenplum"):
             self.uri = f"postgresql+psycopg2://{self.username}:{password}@{self.host}:{self.port}/{self.database}"
             
-            engine = create_engine(self.uri)
-            self._sa_conn = engine.connect().execution_options(stream_results=True)
+            self._sa_engine = create_engine(self.uri)
 
         elif self.engine == "mssql":
             uri = f"mssql+pyodbc://{self.username}:{password}@{self.host}:{self.port}/{self.database}"
@@ -180,7 +213,7 @@ class Client:
                     "TrustServerCertificate": "yes"
                 }
             )
-            self._sa_conn = engine.connect().execution_options(stream_results=True)
+            self._sa_engine = engine
             self.uri = engine
         else:
             raise NotImplementedError("Engine not supported")
@@ -196,7 +229,7 @@ class Client:
         :param query: The SQL statement.
         :param params: Optional parameters bound to the statement's placeholders (%s with psycopg2, ? with pyodbc).
         """
-        if not self.keep_connection:
+        if not self.keep_connection or self.conn is None:
             self.connect()
         try:
             if params is None:
@@ -209,7 +242,7 @@ class Client:
             raise
         finally:
             if not self.keep_connection:
-                self.close()
+                self._disconnect()
 
     def execute(self, query, verbose=0, params=None):
         """
@@ -239,7 +272,7 @@ class Client:
         start_time = datetime.datetime.now()
 
         if chunksize:
-            dataframe = pd.read_sql(sql=text(query), con=self._sa_conn, chunksize=chunksize)
+            dataframe = pd.read_sql(sql=text(query), con=self._streaming_connection(), chunksize=chunksize)
         else:
             dataframe = pd.read_sql(sql=query, con=self.uri)
         duration = datetime.datetime.now() - start_time

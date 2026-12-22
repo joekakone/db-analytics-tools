@@ -113,3 +113,33 @@ def test_execute_binds_parameters(sqlite_backend):
     client.execute("insert into sales values (?)", params=(42,))
 
     assert sqlite_backend() == 1
+
+
+def test_context_manager_closes_every_connection(sqlite_backend):
+    with make_client(keep_connection=True) as client:
+        client.execute("insert into sales values (1)")
+        list(client.read_sql("select amount from sales", chunksize=10))
+        assert client.conn is not None and client._sa_conn is not None
+
+    assert client.conn is None
+    assert client._sa_conn is None
+
+
+@pytest.mark.parametrize("keep_connection", [False, True])
+def test_client_can_be_closed_twice_and_reused(sqlite_backend, keep_connection):
+    client = make_client(keep_connection=keep_connection)
+    client.close()
+    client.close()
+
+    client.execute("insert into sales values (1)")
+    assert [len(chunk) for chunk in client.read_sql("select amount from sales", chunksize=10)] == [1]
+    assert sqlite_backend() == 1
+
+
+def test_no_connection_is_left_open_without_keep_connection(sqlite_backend):
+    client = make_client(keep_connection=False)
+    client.execute("insert into sales values (1)")
+
+    assert client.conn is None
+    assert client._sa_conn is None  # Only opened by chunked reads
+
