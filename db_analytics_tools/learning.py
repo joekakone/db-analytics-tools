@@ -44,7 +44,7 @@ class ForecastKPI:
             
         return pd.DataFrame(data)
 
-    def decompose_time_series(self, kpi_name, model='additive', period=None, plot=True):
+    def decompose_time_series(self, kpi_name, model='additive', period=None, plot=True, show=True):
         """
         Decomposes a specific KPI into trend, seasonal, and residual components.
 
@@ -54,7 +54,9 @@ class ForecastKPI:
                       Multiplicative: Use when seasonal variations are proportional to the trend.
         :param period: The number of observations in a cycle (e.g., 12 for monthly data).
                        If not provided, statsmodels will try to infer it.
-        :param plot: If True, plots the decomposed components.
+        :param plot: If True, plots the decomposed components (see plot_decomposition()).
+        :param show: If True, calls plt.show() after plotting; set it to False to keep working
+                     on the figure (plt.gcf()) or in a script that must not wait for the window.
         :return: A DecomposeResult object containing the components.
         """
         if kpi_name not in self.kpi_columns:
@@ -69,37 +71,52 @@ class ForecastKPI:
         result = seasonal_decompose(series, model=model, period=period)
 
         if plot:
-            fig, (ax1, ax2, ax3, ax4) = plt.subplots(4, 1, sharex=True, figsize=(12, 10))
-            ax1.set_title(f'Décomposition de la série temporelle pour {kpi_name}', fontsize=16)
-            
-            result.observed.plot(ax=ax1, title='Original')
-            ax1.grid(True)
-            
-            result.trend.plot(ax=ax2, title='Tendance')
-            ax2.grid(True)
-            
-            result.seasonal.plot(ax=ax3, title='Saisonnalité')
-            ax3.grid(True)
-            
-            result.resid.plot(ax=ax4, title='Résidus (Bruit)')
-            ax4.grid(True)
-            
-            plt.tight_layout()
-            plt.show()
+            self.plot_decomposition(result, kpi_name)
+            if show:
+                plt.show()
 
         return result
+
+    @staticmethod
+    def plot_decomposition(result, kpi_name):
+        """
+        Plots the components of a decomposition.
+
+        :param result: The DecomposeResult returned by decompose_time_series().
+        :param kpi_name: The name of the KPI, used in the title.
+        :return: The matplotlib Figure.
+        """
+        fig, axes = plt.subplots(4, 1, sharex=True, figsize=(12, 10))
+        fig.suptitle(f'Time series decomposition of {kpi_name}', fontsize=16)
+
+        components = [
+            (result.observed, 'Observed'),
+            (result.trend, 'Trend'),
+            (result.seasonal, 'Seasonality'),
+            (result.resid, 'Residuals (noise)'),
+        ]
+        for ax, (component, title) in zip(axes, components):
+            component.plot(ax=ax, title=title)
+            ax.grid(True)
+
+        fig.tight_layout()
+        return fig
 
     def train_model(self):
         """
         Trains a machine learning model on the historical data.
+
+        Not implemented yet.
         """
-        pass
+        raise NotImplementedError("ForecastKPI.train_model() is not implemented yet.")
 
     def predict(self, future_dates):
         """
         Predicts KPI values for the given future dates.
 
+        Not implemented yet.
+
         :param future_dates: A list of future dates to predict KPI values for.
         :return: A Pandas DataFrame containing the predicted KPI values.
         """
-        pass
+        raise NotImplementedError("ForecastKPI.predict() is not implemented yet.")
