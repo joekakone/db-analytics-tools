@@ -11,7 +11,7 @@ services:
     ports:
       - "8050:8050"
     volumes:
-      - ./config.json:/app/config.json
+      - ./config.json:/app/config.json:ro  # Read by the UI, never written
       - db_cron_data:/var/spool/cron/crontabs
     networks:
       - db-analytics-tools-network
