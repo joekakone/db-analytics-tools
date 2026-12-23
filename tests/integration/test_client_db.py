@@ -107,3 +107,4 @@ def test_kept_connection_survives_a_failed_statement(make_client, table):
     # Without a rollback, PostgreSQL refuses everything else: "current transaction is aborted"
     client.execute(f"INSERT INTO {table} (id, label) VALUES (99, 'after error')")
     assert count(make_client(), table) == 4
+

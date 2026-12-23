@@ -122,7 +122,6 @@ class Client:
         self.trust_server_certificate = trust_server_certificate is True
         self.conn = None
         self.cursor = None
-        self._sa_conn = None
         # Test Connection #
         self.test_connection()
         # Generate URI #
@@ -208,15 +207,12 @@ class Client:
 
     def close(self, verbose=0):
         """
-        Close all the client's connections: the DB-API connection and the SQLAlchemy connection used
-        for chunked reads. Closing twice is harmless, and the client reconnects if it is used again.
+        Close all the client's connections: the DB-API connection and the SQLAlchemy connection pool.
+        Closing twice is harmless, and the client reconnects if it is used again.
 
         :param verbose: If set to 1, print a success message upon closing the connection.
         """
         self._disconnect()
-        if self._sa_conn is not None:
-            self._sa_conn.close()
-            self._sa_conn = None
         if getattr(self, "_sa_engine", None) is not None:
             self._sa_engine.dispose()
 
@@ -230,20 +226,24 @@ class Client:
         self.close()
         return False
 
-    def _streaming_connection(self):
+    def _read_sql_chunks(self, query, chunksize):
         """
-        Return the SQLAlchemy connection used for chunked reads, opening it on first use.
+        Yield the result of a query by chunks, from a server-side cursor on a connection of its own.
+
+        The connection is closed when the iteration ends (or the iterator is closed): this ends its
+        transaction, which otherwise kept the locks of the query and blocked DDL such as DROP or
+        TRUNCATE on the tables read.
         """
-        if self._sa_conn is None or self._sa_conn.closed:
-            self._sa_conn = self._sa_engine.connect().execution_options(stream_results=True)
-        return self._sa_conn
+        with self._sa_engine.connect() as connection:
+            connection = connection.execution_options(stream_results=True)
+            yield from pd.read_sql(sql=text(query), con=connection, chunksize=chunksize)
 
     def generate_uri(self):
         """
         Generate a connection URI based on the provided parameters.
 
-        Also creates the SQLAlchemy engine used for chunked reads (`self._sa_engine`); its connection
-        is opened on the first chunked read. It is kept separate from `self.conn`, which is the DBAPI
+        Also creates the SQLAlchemy engine used for chunked reads (`self._sa_engine`); each chunked
+        read takes a connection from it. They are separate from `self.conn`, which is the DBAPI
         connection used by execute(), grant() and revoke().
         """
         password = urllib.parse.quote(self.password)
@@ -322,7 +322,7 @@ class Client:
         start_time = datetime.datetime.now()
 
         if chunksize:
-            dataframe = pd.read_sql(sql=text(query), con=self._streaming_connection(), chunksize=chunksize)
+            dataframe = self._read_sql_chunks(query, chunksize)
         else:
             dataframe = pd.read_sql(sql=query, con=self.uri)
         duration = datetime.datetime.now() - start_time

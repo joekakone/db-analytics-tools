@@ -13,6 +13,8 @@ and for SQL Server:
     DBAT_TEST_MSSQL_TRUST_CERT=yes   # self-signed server certificate, e.g. in Docker
 
 Each test works on tables with a unique name and drops them afterwards.
+
+Use a dedicated test server: the cancel_* tests terminate the other sessions of the configured user.
 """
 import os
 import uuid
