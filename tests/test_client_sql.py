@@ -19,6 +19,8 @@ class FakeCursor:
 
 
 class FakeConnection:
+    autocommit = False
+
     def commit(self):
         pass
 

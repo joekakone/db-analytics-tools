@@ -268,7 +268,7 @@ class Client:
         else:
             raise NotImplementedError("Engine not supported")
 
-    def _run(self, query, params=None):
+    def _run(self, query, params=None, autocommit=False):
         """
         Run one statement on the DB-API connection and commit it.
 
@@ -278,33 +278,43 @@ class Client:
 
         :param query: The SQL statement.
         :param params: Optional parameters bound to the statement's placeholders (%s with psycopg2, ? with pyodbc).
+        :param autocommit: Run the statement outside a transaction, for statements that refuse to run in one
+                           (KILL on SQL Server, VACUUM or CREATE DATABASE on PostgreSQL...).
         """
         if not self.keep_connection or self.conn is None:
             self.connect()
+        previous_autocommit = self.conn.autocommit
         try:
+            if autocommit:
+                self.conn.autocommit = True
             if params is None:
                 self.cursor.execute(query)
             else:
                 self.cursor.execute(query, params)
-            self.conn.commit()
+            if not autocommit:
+                self.conn.commit()
         except Exception:
-            self.conn.rollback()
+            if not autocommit:
+                self.conn.rollback()
             raise
         finally:
+            if autocommit and self.conn is not None:
+                self.conn.autocommit = previous_autocommit
             if not self.keep_connection:
                 self._disconnect()
 
-    def execute(self, query, verbose=0, params=None):
+    def execute(self, query, verbose=0, params=None, autocommit=False):
         """
         Execute an SQL query.
 
         :param query: The SQL query to execute.
         :param verbose: If set to 1, print the execution time.
         :param params: Optional parameters bound to the query's placeholders (%s with psycopg2, ? with pyodbc).
+        :param autocommit: Run the query outside a transaction (e.g. VACUUM on PostgreSQL, KILL on SQL Server).
         """
         start_time = datetime.datetime.now()
 
-        self._run(query.strip(), params)  # Remove whitespace to prevent execution errors
+        self._run(query.strip(), params, autocommit=autocommit)  # Remove whitespace to prevent execution errors
         duration = datetime.datetime.now() - start_time
         
         if verbose == 1:
@@ -886,7 +896,7 @@ class Client:
         else:
             raise NotImplementedError("Engine not supported")
 
-        self.execute(query, verbose=verbose)
+        self.execute(query, verbose=verbose, autocommit=True)  # KILL cannot run inside a transaction
 
     def cancel_query(self, session_id, verbose=0):
         """
@@ -903,7 +913,7 @@ class Client:
         else:
             raise NotImplementedError("Engine not supported")
 
-        self.execute(query, verbose=verbose)
+        self.execute(query, verbose=verbose, autocommit=True)  # KILL cannot run inside a transaction
 
     def cancel_locked_queries(self, verbose=0):
         """

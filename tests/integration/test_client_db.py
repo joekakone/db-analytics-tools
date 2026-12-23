@@ -108,3 +108,38 @@ def test_kept_connection_survives_a_failed_statement(make_client, table):
     client.execute(f"INSERT INTO {table} (id, label) VALUES (99, 'after error')")
     assert count(make_client(), table) == 4
 
+
+def session_id(client):
+    query = "SELECT pg_backend_pid() AS id" if client.engine == "postgres" else "SELECT @@SPID AS id"
+    client.cursor.execute(query)
+    return int(client.cursor.fetchone()[0])
+
+
+def test_cancel_query_terminates_another_session(make_client):
+    victim = make_client(keep_connection=True)
+    victim_id = session_id(victim)
+
+    make_client().cancel_query(victim_id)
+
+    with pytest.raises(Exception):
+        victim.execute("SELECT 1")
+
+
+def test_cancel_all_queries_terminates_the_other_sessions(make_client):
+    other = make_client(keep_connection=True)
+    client = make_client(keep_connection=True)
+
+    client.cancel_all_queries()
+
+    with pytest.raises(Exception):
+        other.execute("SELECT 1")
+    client.execute("SELECT 1")
+
+
+def test_execute_with_autocommit(make_client, engine):
+    client = make_client(keep_connection=True)
+    statement = "VACUUM" if engine == "postgres" else "DBCC FREEPROCCACHE"  # refused inside a transaction (VACUUM)
+
+    client.execute(statement, autocommit=True)
+    client.execute("SELECT 1")  # back to transactional mode
+    assert client.conn.autocommit is False
