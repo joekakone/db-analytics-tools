@@ -1055,7 +1055,7 @@ class DBAnalyticsUI:
             if type_etl == "Custom":
                 selected_pipeline = st.text_input(
                     "Function/Procedure",
-                    placeholder="e.g., bibox.fn_generate_report",
+                    placeholder="e.g., reporting.fn_generate_report",
                     help="Use a semicolon (;) to separate multiple entries",
                     key="execution_custom_pipeline"
                 )
