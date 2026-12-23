@@ -391,7 +391,7 @@ class AirflowRESTAPI:
         :param reprocess_behavior: Behavior when a date has already been run. Options are 'rerun', 'clear', or 'dry_run'.
         :return: Dictionary containing the API response.
         """
-        endpoint = f"backfills"
+        endpoint = "backfills"
 
         start_dt = datetime.datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=datetime.timezone.utc)
         end_dt = datetime.datetime.strptime(end_date, "%Y-%m-%d").replace(tzinfo=datetime.timezone.utc)
