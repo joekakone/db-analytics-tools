@@ -29,7 +29,7 @@ def pick_sample(dataframe, sample_size, bins=5, ignore=[], verbose=0):
 
     if verbose == 1:
         print(f"{'='*n_reps}")
-        print(f"SAMPLING PROCESS START")
+        print("SAMPLING PROCESS START")
         print(f"{'='*n_reps}")
         print(f"Quantitative Columns (Stratified): {cols_numeric}")
         print(f"Qualitative Columns (Stratified): {cols_categorical}")
@@ -66,7 +66,7 @@ def pick_sample(dataframe, sample_size, bins=5, ignore=[], verbose=0):
     if verbose == 1:
         # A. Qualitative Variables Comparison
         print(f"{'-'*n_reps}")
-        print(f"CATEGORICAL VARIABLES COMPARISON (%)")
+        print("CATEGORICAL VARIABLES COMPARISON (%)")
         print(f"{'-'*n_reps}")
         for col in cols_categorical:
             pop_dist = df_clean[col].value_counts(normalize=True) * 100
@@ -83,7 +83,7 @@ def pick_sample(dataframe, sample_size, bins=5, ignore=[], verbose=0):
 
         # B. Quantitative Variables Comparison
         print(f"\n{'-'*n_reps}")
-        print(f"NUMERICAL VARIABLES COMPARISON (Mean & Std)")
+        print("NUMERICAL VARIABLES COMPARISON (Mean & Std)")
         print(f"{'-'*n_reps}")
 
         num_stats = pd.DataFrame(index=cols_numeric)

@@ -245,8 +245,8 @@ class DBAnalyticsUI:
             #########################################################################################################################
             # Branding & User Info
             #########################################################################################################################
-            st.markdown(f'<h2 style="text-align: center;">DB Analytics Tools</h2>', unsafe_allow_html=True)
-            st.markdown(f'<p style="text-align: center;">Speed up your analytics workflows</p>', unsafe_allow_html=True)
+            st.markdown('<h2 style="text-align: center;">DB Analytics Tools</h2>', unsafe_allow_html=True)
+            st.markdown('<p style="text-align: center;">Speed up your analytics workflows</p>', unsafe_allow_html=True)
             if self.app_logo:
                 st.markdown(f'<div style="text-align: center;"><img src="{self.app_logo}" width="150"></div>', unsafe_allow_html=True)
             st.markdown(f'<p style="text-align: center;">Hello <strong>{st.session_state.user}</strong></p>', unsafe_allow_html=True)
@@ -872,7 +872,6 @@ class DBAnalyticsUI:
                 st.rerun()
                 
         st.markdown("---")
-        client = st.session_state.current_client
         
         # Tables
         tables = st.session_state.db_metadatas["tables"]
@@ -1141,7 +1140,7 @@ class DBAnalyticsUI:
                     )
 
                     # Successful execution display
-                    st.toast(f"Pipeline completed successfully!", icon="✅")
+                    st.toast("Pipeline completed successfully!", icon="✅")
                     st.success(f"`Execution completed successfully ! | Result: {result}`")
                     st.balloons()
                 

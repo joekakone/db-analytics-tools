@@ -8,3 +8,5 @@
 from .utils import Client
 
 __version__ = "0.2.4"
+
+__all__ = ["Client", "__version__"]
