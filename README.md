@@ -175,7 +175,7 @@ client.cancel_locked_queries()
 This will canceled all current lockes queries.
 
 ## Implement SQL based ETL
-ETL API is in the integration module `db_analytics_tools.integration`. Let's import it ans create an ETL object.
+ETL API is in the integration module `db_analytics_tools.integration`. Let's import it and create an ETL object.
 ```python
 # Import Integration module
 import db_analytics_tools.integration as dbi
@@ -226,11 +226,11 @@ etl.run(function=FUNCTION, start_date=START, stop_date=STOP, freq="d", reverse=F
 Function    : public.fn_test
 Date Range  : From 2023-08-01 to 2023-08-05
 Iterations  : 5
-[Runing Date: 2023-08-01] [Function: public.fn_test] Execution time: 0:00:00.122600
-[Runing Date: 2023-08-02] [Function: public.fn_test] Execution time: 0:00:00.049324
-[Runing Date: 2023-08-03] [Function: public.fn_test] Execution time: 0:00:00.049409
-[Runing Date: 2023-08-04] [Function: public.fn_test] Execution time: 0:00:00.050019
-[Runing Date: 2023-08-05] [Function: public.fn_test] Execution time: 0:00:00.108267
+[Running Date: 2023-08-01] [Function: public.fn_test] Execution time: 0:00:00.122600
+[Running Date: 2023-08-02] [Function: public.fn_test] Execution time: 0:00:00.049324
+[Running Date: 2023-08-03] [Function: public.fn_test] Execution time: 0:00:00.049409
+[Running Date: 2023-08-04] [Function: public.fn_test] Execution time: 0:00:00.050019
+[Running Date: 2023-08-05] [Function: public.fn_test] Execution time: 0:00:00.108267
 ```
 
 ### Run several functions
@@ -255,25 +255,25 @@ Functions   : ['public.fn_test', 'public.fn_test_long', 'public.fn_test_very_lon
 Date Range  : From 2023-08-01 to 2023-08-05
 Iterations  : 5
 *********************************************************************************************
-[Runing Date: 2023-08-01] [Function: public.fn_test..........] Execution time: 0:00:00.110408
-[Runing Date: 2023-08-01] [Function: public.fn_test_long.....] Execution time: 0:00:00.112078
-[Runing Date: 2023-08-01] [Function: public.fn_test_very_long] Execution time: 0:00:00.092423
+[Running Date: 2023-08-01] [Function: public.fn_test..........] Execution time: 0:00:00.110408
+[Running Date: 2023-08-01] [Function: public.fn_test_long.....] Execution time: 0:00:00.112078
+[Running Date: 2023-08-01] [Function: public.fn_test_very_long] Execution time: 0:00:00.092423
 *********************************************************************************************
-[Runing Date: 2023-08-02] [Function: public.fn_test..........] Execution time: 0:00:00.111153
-[Runing Date: 2023-08-02] [Function: public.fn_test_long.....] Execution time: 0:00:00.111395
-[Runing Date: 2023-08-02] [Function: public.fn_test_very_long] Execution time: 0:00:00.110814
+[Running Date: 2023-08-02] [Function: public.fn_test..........] Execution time: 0:00:00.111153
+[Running Date: 2023-08-02] [Function: public.fn_test_long.....] Execution time: 0:00:00.111395
+[Running Date: 2023-08-02] [Function: public.fn_test_very_long] Execution time: 0:00:00.110814
 *********************************************************************************************
-[Runing Date: 2023-08-03] [Function: public.fn_test..........] Execution time: 0:00:00.111044
-[Runing Date: 2023-08-03] [Function: public.fn_test_long.....] Execution time: 0:00:00.123229
-[Runing Date: 2023-08-03] [Function: public.fn_test_very_long] Execution time: 0:00:00.078432
+[Running Date: 2023-08-03] [Function: public.fn_test..........] Execution time: 0:00:00.111044
+[Running Date: 2023-08-03] [Function: public.fn_test_long.....] Execution time: 0:00:00.123229
+[Running Date: 2023-08-03] [Function: public.fn_test_very_long] Execution time: 0:00:00.078432
 *********************************************************************************************
-[Runing Date: 2023-08-04] [Function: public.fn_test..........] Execution time: 0:00:00.127839
-[Runing Date: 2023-08-04] [Function: public.fn_test_long.....] Execution time: 0:00:00.111339
-[Runing Date: 2023-08-04] [Function: public.fn_test_very_long] Execution time: 0:00:00.140669
+[Running Date: 2023-08-04] [Function: public.fn_test..........] Execution time: 0:00:00.127839
+[Running Date: 2023-08-04] [Function: public.fn_test_long.....] Execution time: 0:00:00.111339
+[Running Date: 2023-08-04] [Function: public.fn_test_very_long] Execution time: 0:00:00.140669
 *********************************************************************************************
-[Runing Date: 2023-08-05] [Function: public.fn_test..........] Execution time: 0:00:00.138380
-[Runing Date: 2023-08-05] [Function: public.fn_test_long.....] Execution time: 0:00:00.111157
-[Runing Date: 2023-08-05] [Function: public.fn_test_very_long] Execution time: 0:00:00.077731
+[Running Date: 2023-08-05] [Function: public.fn_test..........] Execution time: 0:00:00.138380
+[Running Date: 2023-08-05] [Function: public.fn_test_long.....] Execution time: 0:00:00.111157
+[Running Date: 2023-08-05] [Function: public.fn_test_very_long] Execution time: 0:00:00.077731
 *********************************************************************************************
 ```
 
