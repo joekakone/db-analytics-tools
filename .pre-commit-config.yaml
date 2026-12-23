@@ -1,0 +1,24 @@
+# Hooks run on `git commit` after `pip install pre-commit && pre-commit install`,
+# and on every push and pull request by the Lint workflow.
+# Generated or third-party content is not checked
+exclude: ^(examples|audits|captures|static)/
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: detect-private-key
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.1
+    hooks:
+      - id: ruff-check
+
+  - repo: https://github.com/codespell-project/codespell
+    rev: v2.4.1
+    hooks:
+      - id: codespell

@@ -1,0 +1,3 @@
+[codespell]
+# Generated, binary or third-party content
+skip = *.ipynb,*.html,*.json,*.css,*.js,*.svg,*.png,./audits,./captures,./examples,./static,./.git
