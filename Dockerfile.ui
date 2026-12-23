@@ -7,31 +7,45 @@
 # Base Docker Image
 FROM python:3.11-alpine
 
-# Set Working directory
-WORKDIR /app
+# Runtime packages: unixODBC for pyodbc, su-exec to drop root privileges in the entrypoint,
+# busybox-suid so that the unprivileged user can edit its own crontab (the root account stays locked)
+# hadolint ignore=DL3018
+RUN apk add --no-cache bash unixodbc su-exec busybox-suid
 
-# Install system dependencies for SQL Server ODBC (including bash for mssql-tools)
-RUN apk add --no-cache curl gnupg eudev-dev unixodbc-dev g++ build-base bash
-
-# Install Microsoft ODBC Driver for SQL Server
-RUN curl -O https://raw.githubusercontent.com/joekakone/db-analytics-tools/refs/heads/master/install_msodbcsql.sh && \
-    chmod +x install_msodbcsql.sh && \
-    ./install_msodbcsql.sh && \
-    rm -rf install_msodbcsql.sh
+# Microsoft ODBC Driver for SQL Server, from the script in this repository (signatures are verified)
+COPY install_msodbcsql.sh /tmp/install_msodbcsql.sh
+# hadolint ignore=DL3018
+RUN apk add --no-cache --virtual .odbc-install curl gnupg \
+    && sh /tmp/install_msodbcsql.sh \
+    && apk del .odbc-install \
+    && rm /tmp/install_msodbcsql.sh
 
 # Package version to install from PyPI (set by deploy.sh from db_analytics_tools/__init__.py).
 # Empty = latest published version.
 ARG DBAT_VERSION=""
 
-# Install dependencies
-RUN pip install --upgrade pip \
-    && pip install --no-cache-dir --upgrade "db-analytics-tools[ui,postgres,mssql]${DBAT_VERSION:+==${DBAT_VERSION}}"
+# Install the package with the web UI and both database drivers
+# hadolint ignore=DL3013
+RUN pip install --no-cache-dir "db-analytics-tools[ui,postgres,mssql]${DBAT_VERSION:+==${DBAT_VERSION}}"
+
+# Unprivileged user running the UI and its scheduled jobs
+RUN addgroup -S app \
+    && adduser -S -G app -h /home/app app \
+    && mkdir -p /app \
+    && chown app:app /app
+WORKDIR /app
+
+COPY docker/entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 # Enable access to the port
 EXPOSE 8050
 
-# Launch application (starts crond in background, then runs db_tools)
-CMD crond -b -l 2 && db_tools start --config=config.json --address=0.0.0.0 --port=8050
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8050/_stcore/health"]
+
+# Mount the configuration at /app/config.json (read-only is enough)
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["db_tools", "start", "--config", "/app/config.json", "--address", "0.0.0.0", "--port", "8050"]
 
 ###################################################################################################
 #                                                                                                 #
