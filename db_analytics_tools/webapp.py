@@ -382,8 +382,6 @@ class DBAnalyticsUI:
                     selected_job = st.selectbox("Select a job for action", cron_jobs['id'].unique())
                     selected_job_id = selected_job.replace("DB_TOOLS_ID:", "")
                     selected_job_df = cron_jobs[cron_jobs['id'] == selected_job]
-                    selected_job_command = selected_job_df.iloc[0]['cmd']
-                    selected_job_schedule_interval = selected_job_df.iloc[0]['schedule']
                     is_disabled = selected_job_df.iloc[0]['raw'].startswith("#")
                     
                     c1, c2, c3 = st.columns(3)
