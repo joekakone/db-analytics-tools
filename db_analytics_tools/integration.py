@@ -98,11 +98,11 @@ class ETL:
 
         # Generate continuous dates with formatted strings
         if freq.upper() == 'H':
-            stop_date_ajusted = pd.to_datetime(stop_date)
+            stop_date_adjusted = pd.to_datetime(stop_date)
             if ETL._is_date_only(stop_date):
                 # A plain date covers its 24 hours; a datetime is already the last hour to run
-                stop_date_ajusted += pd.Timedelta(hours=23)
-            dates_ranges = pd.date_range(start=start_date, end=stop_date_ajusted, freq='h').strftime('%Y-%m-%d %H:%M:%S').tolist()
+                stop_date_adjusted += pd.Timedelta(hours=23)
+            dates_ranges = pd.date_range(start=start_date, end=stop_date_adjusted, freq='h').strftime('%Y-%m-%d %H:%M:%S').tolist()
         else:
             dates_ranges = pd.date_range(start=start_date, end=stop_date, freq='D').strftime('%Y-%m-%d').tolist()
 
@@ -226,10 +226,10 @@ class ETL:
             # Pause
             time.sleep(pause)
 
-            execuxtion_time = f"[{str(i).rjust(len_total_iterations, '0')}/{str(total_iterations)}] [{date}] [{function}] "
-            print(execuxtion_time, end="", flush=True)
+            progress_line = f"[{str(i).rjust(len_total_iterations, '0')}/{str(total_iterations)}] [{date}] [{function}] "
+            print(progress_line, end="", flush=True)
             if streamlit:
-                streamlit_message += execuxtion_time
+                streamlit_message += progress_line
                 streamlit_message_output.write(f"<span style='font-family: Consolas;'>{streamlit_message}</span>", unsafe_allow_html=True)
 
             # query = f"{self.build_run_query(mode)} {function}('{date}'::timestamp);" if freq.upper() == 'H' else f"{self.build_run_query(mode)} {function}('{date}'::date);"
@@ -245,10 +245,10 @@ class ETL:
             duration = datetime.datetime.now() - duration
             progression = i / total_iterations * 100
             progression = f"{progression:.2f}%"
-            execuxtion_time = f"[{duration}] [Prog.{progression.rjust(7, '.')}]"
-            print(execuxtion_time)
+            progress_line = f"[{duration}] [Prog.{progression.rjust(7, '.')}]"
+            print(progress_line)
             if streamlit:
-                streamlit_message += execuxtion_time + "<br>"
+                streamlit_message += progress_line + "<br>"
                 streamlit_message_output.write(f"<span style='font-family: Consolas;'>{streamlit_message}</span>", unsafe_allow_html=True)
             i += 1
 
@@ -289,20 +289,20 @@ class ETL:
         # Send query to the server
         for date in dates_ranges:
             # Show date separator line
-            execuxtion_time = "=" * (NBCHAR + (len_total_iterations * 2) + max_fun + 15)
-            print(execuxtion_time)
+            progress_line = "=" * (NBCHAR + (len_total_iterations * 2) + max_fun + 15)
+            print(progress_line)
             if streamlit:
-                streamlit_message += execuxtion_time + "<br>"
+                streamlit_message += progress_line + "<br>"
                 streamlit_message_output.write(f"<span style='font-family: Consolas;'>{streamlit_message}</span>", unsafe_allow_html=True)
             
             for function in functions:
                 # Pause
                 time.sleep(pause)
 
-                execuxtion_time = f"[{str(i).rjust(len_total_iterations, '0')}/{str(total_iterations)}] [{date}] [{function.ljust(max_fun, '.')}] "
-                print(execuxtion_time, end="", flush=True)
+                progress_line = f"[{str(i).rjust(len_total_iterations, '0')}/{str(total_iterations)}] [{date}] [{function.ljust(max_fun, '.')}] "
+                print(progress_line, end="", flush=True)
                 if streamlit:
-                    streamlit_message += execuxtion_time
+                    streamlit_message += progress_line
                     streamlit_message_output.write(f"<span style='font-family: Consolas;'>{streamlit_message}</span>", unsafe_allow_html=True)
 
                 query = self.build_run_query(mode, function, date, freq)
@@ -317,19 +317,19 @@ class ETL:
                 duration = datetime.datetime.now() - duration
                 progression = i / total_iterations * 100
                 progression = f"{progression:.2f}%"
-                execuxtion_time = f"[{duration}] [Prog.{progression.rjust(7, '.')}]"
-                print(execuxtion_time)
+                progress_line = f"[{duration}] [Prog.{progression.rjust(7, '.')}]"
+                print(progress_line)
                 if streamlit:
-                    streamlit_message += execuxtion_time + "<br>"
+                    streamlit_message += progress_line + "<br>"
                     streamlit_message_output.write(f"<span style='font-family: Consolas;'>{streamlit_message}</span>", unsafe_allow_html=True)
                 i += 1
 
 
         # Show final date separator line
-        execuxtion_time = "=" * (NBCHAR + (len_total_iterations * 2) + max_fun + 15)
-        print(execuxtion_time)
+        progress_line = "=" * (NBCHAR + (len_total_iterations * 2) + max_fun + 15)
+        print(progress_line)
         if streamlit:
-            streamlit_message += execuxtion_time + "<br>"
+            streamlit_message += progress_line + "<br>"
             streamlit_message_output.write(f"<span style='font-family: Consolas;'>{streamlit_message}</span>", unsafe_allow_html=True)
 
 

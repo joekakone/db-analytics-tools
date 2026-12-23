@@ -20,7 +20,7 @@ from sqlalchemy import create_engine, text
 #####################################################################################################
 
 
-# Frequeny
+# Frequency
 FREQ = {
     "Hourly": "h",
     "Daily": "d",
@@ -396,7 +396,7 @@ class Client:
             else:
                 raise NotImplementedError("Engine not supported")
         except Exception as e:
-            print(f"Error occurred while fetching datas from db: {e}")
+            print(f"Error occurred while fetching data from db: {e}")
             return pd.DataFrame(columns=expected_columns)
             
         return self.read_sql(query)
@@ -452,7 +452,7 @@ class Client:
             else:
                 raise NotImplementedError("Engine not supported")
         except Exception as e:
-            print(f"Error occurred while fetching datas from db: {e}")
+            print(f"Error occurred while fetching data from db: {e}")
             return pd.DataFrame(columns=expected_columns)
 
         return self.read_sql(query)
@@ -562,7 +562,7 @@ class Client:
             else:
                 raise NotImplementedError("Engine not supported")
         except Exception as e:
-            print(f"Error occurred while fetching datas from db: {e}")
+            print(f"Error occurred while fetching data from db: {e}")
             return pd.DataFrame(columns=expected_columns)
 
         return self.read_sql(query)
@@ -640,7 +640,7 @@ class Client:
             else:
                 raise NotImplementedError("Engine not supported")
         except Exception as e:
-            print(f"Error occurred while fetching datas from db: {e}")
+            print(f"Error occurred while fetching data from db: {e}")
             return pd.DataFrame(columns=expected_columns)
 
         return self.read_sql(query)
@@ -753,7 +753,7 @@ class Client:
             else:
                 raise NotImplementedError("Engine not supported")
         except Exception as e:
-            print(f"Error occurred while fetching datas from db: {e}")
+            print(f"Error occurred while fetching data from db: {e}")
             return pd.DataFrame(columns=expected_columns)
         
         return self.read_sql(query)
