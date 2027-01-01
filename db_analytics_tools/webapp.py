@@ -289,7 +289,7 @@ class DBAnalyticsUI:
     #################################################################################################################################
     def check_auth(self):
         """
-        Gère l'écran de connexion avec authentification par question secrète.
+        Show the login screen: users sign in by answering the secret question.
         """
         if not st.session_state.auth_status:
             col1, col2, col3 = st.columns([1, 2, 1])
@@ -399,7 +399,7 @@ class DBAnalyticsUI:
             #########################################################################################################################
             st.sidebar.markdown("---")
             st.sidebar.markdown(
-                "© 2023 DB Analytics Tools | [About](https://pypi.org/project/db-analytics-tools/)",
+                "DB Analytics Tools | [About](https://pypi.org/project/db-analytics-tools/)",
                 unsafe_allow_html=True
             )
             #########################################################################################################################
@@ -425,7 +425,7 @@ class DBAnalyticsUI:
 
 
     #################################################################################################################################
-    # Defaut Content
+    # Default Content
     #################################################################################################################################
     def _render_default_view(self):
         """
@@ -534,7 +534,7 @@ class DBAnalyticsUI:
 
                 except Exception as e:
                     logger.error("Error managing cron job: %s", e, exc_info=True)
-                    st.error(f"Erreur d'accès aux jobs : {e}")
+                    st.error(f"Cannot access the scheduled jobs: {e}")
 
         
         with tabs[1]:
@@ -1487,7 +1487,7 @@ class DBAnalyticsUI:
 
         except Exception as e:
             logger.error("Error accessing or modifying tables: %s", e, exc_info=True)
-            st.error(f"Erreur d'accès aux tables : {e}")
+            st.error(f"Cannot access the tables: {e}")
     
     # File upload: what to do when the destination table exists (first option: the default)
     UPLOAD_IF_EXISTS = {
@@ -1736,7 +1736,7 @@ LIMIT 100""",
     @st.fragment
     def airflow_page_summary(self):
         """
-        Interface de résumé des données.
+        Airflow summary page.
         """
         col_title, col_ref = st.columns([3, 1])
         with col_title:
@@ -1806,12 +1806,12 @@ LIMIT 100""",
             st.dataframe(dags, width='stretch', hide_index=True)
         except Exception as e:
             logger.error("Failed to retrieve Airflow DAGs: %s", e, exc_info=True)
-            st.error(f"Impossible de récupérer les DAGs : {e}")
+            st.error(f"Cannot fetch the DAGs: {e}")
     
     @st.fragment
     def airflow_page_execution(self):
         """
-        Interface d'exécution de fonctions ou procédures.
+        Page to run DAGs.
         """
         st.header("Execution Process ⚡")
         airflow = st.session_state.current_airflow
