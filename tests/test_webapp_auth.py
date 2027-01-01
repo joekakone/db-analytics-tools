@@ -202,3 +202,36 @@ def test_logout_clears_the_whole_session(monkeypatch):
 
     assert app.session_state["auth_status"] is False
     assert "query_result_df_cached" not in app.session_state
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Configuration handed to the Streamlit app
+# ---------------------------------------------------------------------------------------------------------------------
+def test_main_runs_the_packaged_app_with_the_config_path(tmp_path, monkeypatch):
+    with mock.patch("tempfile.NamedTemporaryFile") as named_temporary_file:
+        run = run_main(tmp_path, monkeypatch, AUTH_ENABLED)
+
+    named_temporary_file.assert_not_called()
+    command = run.call_args.args[0]
+    assert command[:5] == [sys.executable, "-m", "streamlit", "run", webapp.STREAMLIT_APP]
+    assert run.call_args.kwargs["env"][webapp.CONFIG_PATH_ENV] == str(tmp_path / "config.json")
+
+
+def test_packaged_app_reads_the_config_file(tmp_path, monkeypatch):
+    config_file = tmp_path / "config.json"
+    config_file.write_text(json.dumps(AUTH_ENABLED), encoding="utf-8")
+    monkeypatch.setenv(webapp.CONFIG_PATH_ENV, str(config_file))
+
+    app = AppTest.from_file(webapp.STREAMLIT_APP, default_timeout=30).run()
+
+    assert not app.exception
+    assert app.text_input  # Login form
+
+
+def test_packaged_app_folder_does_not_shadow_other_packages():
+    # Streamlit inserts the folder of the script on sys.path: it must not be db_analytics_tools/,
+    # whose airflow.py would hide the real apache-airflow package
+    import os
+    app_dir = os.path.dirname(webapp.STREAMLIT_APP)
+
+    assert sorted(f for f in os.listdir(app_dir) if f.endswith(".py")) == ["__init__.py", "streamlit_app.py"]
