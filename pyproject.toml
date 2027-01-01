@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "db_analytics_tools"
+dynamic = ["version"]
+description = "Databases Tools for Data Analytics"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Joseph Konka", email = "konka.datanalytics@gmail.com" }]
+keywords = ["databases", "analytics", "etl", "sql", "orc"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+requires-python = ">=3.10"
+# Core: the SQL client, ETL and data utilities. Drivers and heavy tools are extras.
+dependencies = [
+    "pandas>=2.2.1,<4",
+    "SQLAlchemy>=2.0.29,<3",
+    "requests>=2.32.3,<3",
+]
+
+[project.optional-dependencies]
+postgres = ["psycopg2-binary>=2.9.9,<3"]
+mssql = ["pyodbc>=5.1.0,<6"]
+ui = [
+    "streamlit>=1.49.0,<2",
+    "matplotlib>=3.4.3,<4",
+    "openpyxl>=3.1.5,<4",
+]
+airflow = ["apache-airflow>=3.1.0,<4"]
+ml = [
+    "statsmodels>=0.13.5,<1",
+    "matplotlib>=3.4.3,<4",
+]
+all = ["db_analytics_tools[postgres,mssql,ui,airflow,ml]"]
+test = ["pytest>=8"]
+
+[project.urls]
+Homepage = "https://joekakone.github.io/db-analytics-tools"
+Documentation = "https://joekakone.github.io/db-analytics-tools/docs"
+Source = "https://github.com/joekakone/db-analytics-tools"
+"Bug Tracker" = "https://github.com/joekakone/db-analytics-tools/issues"
+
+[project.scripts]
+db_tools = "db_analytics_tools.webapp:main"
+db_cli = "db_analytics_tools.cli:main"
+
+[tool.setuptools.dynamic]
+# db_analytics_tools/__init__.py is the single source of truth for the version
+# (read statically by setuptools: the package is not imported at build time)
+version = { attr = "db_analytics_tools.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["db_analytics_tools*"]

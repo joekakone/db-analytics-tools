@@ -56,17 +56,27 @@ Databases Analytics Tools is a Python open source micro framework for data analy
 ## Install DB Analytics Tools
 ### Dependencies
 DB Analytics Tools requires
-* Python
-* Psycopg2
-* Pyodbc
+* Python 3.10 or later
 * Pandas
 * SQLAlchemy
-* Streamlit
+* Requests
 
-DB Analytics Tools can easily installed using pip
+DB Analytics Tools can easily installed using pip. The base package only contains the SQL client, the ETL and the data utilities: add the extras you need.
 ```sh
-pip install db-analytics-tools
+pip install "db-analytics-tools[postgres]"           # PostgreSQL / Greenplum driver (psycopg2)
+pip install "db-analytics-tools[mssql]"              # SQL Server driver (pyodbc, needs the Microsoft ODBC driver)
+pip install "db-analytics-tools[ui,postgres,mssql]"  # Web UI (db_tools) with both drivers
+pip install "db-analytics-tools[all]"                # Everything, including Apache Airflow
 ```
+
+| Extra | Installs | For |
+|---|---|---|
+| `postgres` | psycopg2-binary | PostgreSQL and Greenplum |
+| `mssql` | pyodbc | SQL Server |
+| `ui` | Streamlit, Matplotlib, openpyxl | the `db_tools` web UI |
+| `airflow` | apache-airflow | helpers that read Airflow connections (`create_client_from_airflow`, ...). The Airflow REST API client needs no extra. |
+| `ml` | statsmodels, Matplotlib | `db_analytics_tools.learning` |
+| `all` | all of the above | |
 
 
 ## Get Started
