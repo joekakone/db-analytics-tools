@@ -21,7 +21,7 @@ from sqlalchemy import create_engine, text
 #####################################################################################################
 
 
-# Frequeny
+# Frequency
 FREQ = {
     "Hourly": "h",
     "Daily": "d",
@@ -511,7 +511,7 @@ class Client:
 
             return self.read_sql(query)
         except Exception as e:
-            print(f"Error occurred while fetching datas from db: {e}")
+            print(f"Error occurred while fetching data from db: {e}")
             return pd.DataFrame(columns=expected_columns)
 
     def get_views(self, include_all=False):
@@ -567,7 +567,7 @@ class Client:
 
             return self.read_sql(query)
         except Exception as e:
-            print(f"Error occurred while fetching datas from db: {e}")
+            print(f"Error occurred while fetching data from db: {e}")
             return pd.DataFrame(columns=expected_columns)
 
     def get_functions(self, include_all=False):
@@ -677,7 +677,7 @@ class Client:
 
             return self.read_sql(query)
         except Exception as e:
-            print(f"Error occurred while fetching datas from db: {e}")
+            print(f"Error occurred while fetching data from db: {e}")
             return pd.DataFrame(columns=expected_columns)
 
     def get_roles(self, include_groups=False):
@@ -755,7 +755,7 @@ class Client:
 
             return self.read_sql(query)
         except Exception as e:
-            print(f"Error occurred while fetching datas from db: {e}")
+            print(f"Error occurred while fetching data from db: {e}")
             return pd.DataFrame(columns=expected_columns)
 
     def show_sessions(self, include_all=False):
@@ -868,7 +868,7 @@ class Client:
 
             return self.read_sql(query)
         except Exception as e:
-            print(f"Error occurred while fetching datas from db: {e}")
+            print(f"Error occurred while fetching data from db: {e}")
             return pd.DataFrame(columns=expected_columns)
 
     def cancel_all_queries(self, verbose=0):
