@@ -23,3 +23,28 @@ function copyCode(elementId, button) {
         console.error('Erreur lors de la copie : ', err);
     });
 }
+
+// <!-- Package version -->
+// Elements with a data-package-version template ("Now v{version} available") show the
+// latest stable version published on PyPI; they keep their text if PyPI cannot be reached.
+function showPackageVersion() {
+    const elements = document.querySelectorAll('[data-package-version]');
+    if (elements.length === 0) {
+        return;
+    }
+    fetch('https://pypi.org/pypi/db-analytics-tools/json')
+        .then(response => response.ok ? response.json() : Promise.reject(response.status))
+        .then(data => {
+            const version = data.info.version;
+            // Pre-releases (0.3.0rc1...) are not announced
+            if (!/^\d+(\.\d+)*$/.test(version)) {
+                return;
+            }
+            elements.forEach(element => {
+                element.textContent = element.dataset.packageVersion.replace('{version}', version);
+            });
+        })
+        .catch(err => console.warn('Cannot fetch the package version from PyPI:', err));
+}
+
+document.addEventListener('DOMContentLoaded', showPackageVersion);
