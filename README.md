@@ -105,6 +105,13 @@ PASSWORD = "Password123"
 # Setup client
 client = db.Client(host=HOST, port=PORT, database=DATABASE, username=USER, password=PASSWORD, engine=ENGINE)
 ```
+SQL Server connections validate the server's TLS certificate. For a server with a self-signed certificate on a trusted network (e.g. a local Docker container), pass `trust_server_certificate=True` (or `"trust_server_certificate": true` in a UI database instance).
+
+The client can be used as a context manager, which closes its connections at the end of the block:
+```python
+with db.Client(host=HOST, port=PORT, database=DATABASE, username=USER, password=PASSWORD, engine=ENGINE) as client:
+    df = client.read_sql("select 1 as one")
+```
 
 ### Data Definition Language
 ```python

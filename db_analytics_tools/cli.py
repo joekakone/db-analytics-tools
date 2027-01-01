@@ -105,6 +105,9 @@ def main():
     parser.add_argument("--username", help="Username", required=True)
     parser.add_argument("--password-file", help=f"File containing the password (alternatively, set {PASSWORD_ENV})")
     parser.add_argument("--password", help=argparse.SUPPRESS)  # Deprecated: visible in process lists and crontabs
+    parser.add_argument("--trust-server-certificate", action="store_true",
+                        help="SQL Server only: accept the server certificate without validating it "
+                             "(self-signed certificate on a trusted network)")
 
     # Execution Parameters
     parser.add_argument("--start", type=int, default=1, help="Start offset, e.g. 3 for D-3 (default: 1)")
@@ -137,7 +140,8 @@ def main():
         database=args.database,
         username=args.username,
         password=read_password(args, parser),
-        engine=args.engine
+        engine=args.engine,
+        trust_server_certificate=args.trust_server_certificate
     )
     etl = dbi.ETL(client)
     etl.run_multiple(functions=args.functions, start_date=start_date, stop_date=stop_date, freq=args.freq)

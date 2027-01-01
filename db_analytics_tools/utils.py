@@ -11,6 +11,7 @@
 #####################################################################################################
 # Package Imports
 #####################################################################################################
+import re
 import urllib
 import datetime
 import json
@@ -39,6 +40,47 @@ PRIVILEGES = {
 }
 
 
+# A part of an identifier that needs no quoting: PostgreSQL folds it to lower case, as when written by hand
+SIMPLE_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]*$")
+IDENTIFIER_PART = re.compile(r'"(?:[^"]|"")*"|\[(?:[^\]]|\]\])*\]|[^.]+')
+
+
+def quote_ident(name, engine="postgres"):
+    """
+    Make a table, schema or user name safe to put in an SQL statement.
+
+    A schema-qualified name ("sales.orders") is handled part by part. Parts that are plain identifiers
+    (letters, digits, '_' or '$', not starting with a digit) and parts already quoted are kept as written;
+    the others are quoted ("..." for PostgreSQL and Greenplum, [...] for SQL Server) with the quote
+    characters doubled, so that they cannot end the identifier and inject SQL.
+
+    :param name: The identifier, optionally qualified with up to 2 dots, e.g. 'db.schema.table'.
+    :param engine: 'postgres', 'greenplum' or 'mssql'.
+    :return: The identifier, safe to use in SQL.
+    :raises ValueError: If the name is empty or has more than 3 parts.
+    """
+    name = str(name).strip()
+    parts = IDENTIFIER_PART.findall(name)
+    if not parts or ".".join(parts) != name or len(parts) > 3:
+        raise ValueError(f"Invalid SQL identifier: {name!r}")
+
+    quoted = []
+    for part in parts:
+        if SIMPLE_IDENTIFIER.match(part):
+            quoted.append(part)
+        elif engine == "mssql":
+            if part.startswith("[") and part.endswith("]"):
+                quoted.append(part)
+            else:
+                quoted.append("[" + part.replace("]", "]]") + "]")
+        else:
+            if part.startswith('"') and part.endswith('"') and len(part) > 1:
+                quoted.append(part)
+            else:
+                quoted.append('"' + part.replace('"', '""') + '"')
+    return ".".join(quoted)
+
+
 def _privilege(level):
     """
     Return the SQL privilege for a level, or raise ValueError for an unknown level.
@@ -63,9 +105,13 @@ class Client:
     :param engine: The database engine to use, currently supports 'postgres' and 'mssql'.
     :param keep_connection: If True, the connection will be maintained until explicitly closed. If False, the connection
                            will be opened and closed for each database operation (default is False).
+    :param trust_server_certificate: SQL Server only. If True, accept the server's TLS certificate without
+                           validating it (TrustServerCertificate=yes). Only for servers with a self-signed
+                           certificate on a trusted network: it allows man-in-the-middle attacks (default is False).
     """
 
-    def __init__(self, host, port, database, username, password, engine="postgres", keep_connection=False):
+    def __init__(self, host, port, database, username, password, engine="postgres", keep_connection=False,
+                 trust_server_certificate=False):
         self.host = host
         self.port = port
         self.database = database
@@ -73,6 +119,9 @@ class Client:
         self.password = password
         self.engine = engine
         self.keep_connection = keep_connection
+        self.trust_server_certificate = trust_server_certificate is True
+        self.conn = None
+        self.cursor = None
         # Test Connection #
         self.test_connection()
         # Generate URI #
@@ -109,7 +158,7 @@ class Client:
                         f"DATABASE={self.database};"
                         f"UID={self.username};"
                         f"PWD={self.password};"
-                        f"TrustServerCertificate=yes;"
+                        + ("TrustServerCertificate=yes;" if self.trust_server_certificate else "")
                     )
                     self.driver = driver
                     note = f'Successfully connected using driver: {driver}'
@@ -138,37 +187,71 @@ class Client:
         try:
             self.connect(verbose=verbose)
             if not self.keep_connection:
-                self.close()
-        except Exception:
-            raise Exception("Something went wrong! Verify database info and credentials.")
+                self._disconnect()
+        except Exception as e:
+            raise ConnectionError(
+                f"Could not connect to {self.engine} database {self.database!r} on {self.host}:{self.port} "
+                f"as {self.username!r}: {e}"
+            ) from e
+
+    def _disconnect(self):
+        """
+        Close the DB-API connection, if it is open.
+        """
+        cursor, conn = self.cursor, self.conn
+        self.cursor, self.conn = None, None
+        if cursor is not None:
+            cursor.close()
+        if conn is not None:
+            conn.close()
 
     def close(self, verbose=0):
         """
-        Close the database connection.
+        Close all the client's connections: the DB-API connection and the SQLAlchemy connection pool.
+        Closing twice is harmless, and the client reconnects if it is used again.
 
         :param verbose: If set to 1, print a success message upon closing the connection.
         """
-        self.cursor.close()
-        self.conn.close()
-        
+        self._disconnect()
+        if getattr(self, "_sa_engine", None) is not None:
+            self._sa_engine.dispose()
+
         if verbose == 1:
             print('Connection closed successfully!')
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
+        return False
+
+    def _read_sql_chunks(self, query, chunksize):
+        """
+        Yield the result of a query by chunks, from a server-side cursor on a connection of its own.
+
+        The connection is closed when the iteration ends (or the iterator is closed): this ends its
+        transaction, which otherwise kept the locks of the query and blocked DDL such as DROP or
+        TRUNCATE on the tables read.
+        """
+        with self._sa_engine.connect() as connection:
+            connection = connection.execution_options(stream_results=True)
+            yield from pd.read_sql(sql=text(query), con=connection, chunksize=chunksize)
 
     def generate_uri(self):
         """
         Generate a connection URI based on the provided parameters.
 
-        Also opens the SQLAlchemy connection used for chunked reads (`self._sa_conn`).
-        It is kept separate from `self.conn`, which is the DBAPI connection used by
-        execute(), grant() and revoke().
+        Also creates the SQLAlchemy engine used for chunked reads (`self._sa_engine`); each chunked
+        read takes a connection from it. They are separate from `self.conn`, which is the DBAPI
+        connection used by execute(), grant() and revoke().
         """
         password = urllib.parse.quote(self.password)
         
         if self.engine in ("postgres", "greenplum"):
             self.uri = f"postgresql+psycopg2://{self.username}:{password}@{self.host}:{self.port}/{self.database}"
             
-            engine = create_engine(self.uri)
-            self._sa_conn = engine.connect().execution_options(stream_results=True)
+            self._sa_engine = create_engine(self.uri)
 
         elif self.engine == "mssql":
             uri = f"mssql+pyodbc://{self.username}:{password}@{self.host}:{self.port}/{self.database}"
@@ -177,29 +260,61 @@ class Client:
                 uri,
                 connect_args={
                     "driver": f"{{{self.driver}}}",
-                    "TrustServerCertificate": "yes"
+                    **({"TrustServerCertificate": "yes"} if self.trust_server_certificate else {}),
                 }
             )
-            self._sa_conn = engine.connect().execution_options(stream_results=True)
+            self._sa_engine = engine
             self.uri = engine
         else:
             raise NotImplementedError("Engine not supported")
 
-    def execute(self, query, verbose=0):
+    def _run(self, query, params=None, autocommit=False):
+        """
+        Run one statement on the DB-API connection and commit it.
+
+        If the statement fails, the transaction is rolled back (otherwise a kept PostgreSQL connection
+        stays in the "current transaction is aborted" state) and the error is raised again.
+        Without keep_connection, the connection is closed afterwards, whatever happened.
+
+        :param query: The SQL statement.
+        :param params: Optional parameters bound to the statement's placeholders (%s with psycopg2, ? with pyodbc).
+        :param autocommit: Run the statement outside a transaction, for statements that refuse to run in one
+                           (KILL on SQL Server, VACUUM or CREATE DATABASE on PostgreSQL...).
+        """
+        if not self.keep_connection or self.conn is None:
+            self.connect()
+        previous_autocommit = self.conn.autocommit
+        try:
+            if autocommit:
+                self.conn.autocommit = True
+            if params is None:
+                self.cursor.execute(query)
+            else:
+                self.cursor.execute(query, params)
+            if not autocommit:
+                self.conn.commit()
+        except Exception:
+            if not autocommit:
+                self.conn.rollback()
+            raise
+        finally:
+            if autocommit and self.conn is not None:
+                self.conn.autocommit = previous_autocommit
+            if not self.keep_connection:
+                self._disconnect()
+
+    def execute(self, query, verbose=0, params=None, autocommit=False):
         """
         Execute an SQL query.
 
         :param query: The SQL query to execute.
         :param verbose: If set to 1, print the execution time.
+        :param params: Optional parameters bound to the query's placeholders (%s with psycopg2, ? with pyodbc).
+        :param autocommit: Run the query outside a transaction (e.g. VACUUM on PostgreSQL, KILL on SQL Server).
         """
         start_time = datetime.datetime.now()
 
-        if not self.keep_connection:
-            self.connect()
-        self.cursor.execute(query.strip()) # Remove whitespace to prevent execution errors
-        self.conn.commit()
-        if not self.keep_connection:
-            self.close()
+        self._run(query.strip(), params, autocommit=autocommit)  # Remove whitespace to prevent execution errors
         duration = datetime.datetime.now() - start_time
         
         if verbose == 1:
@@ -217,7 +332,7 @@ class Client:
         start_time = datetime.datetime.now()
 
         if chunksize:
-            dataframe = pd.read_sql(sql=text(query), con=self._sa_conn, chunksize=chunksize)
+            dataframe = self._read_sql_chunks(query, chunksize)
         else:
             dataframe = pd.read_sql(sql=query, con=self.uri)
         duration = datetime.datetime.now() - start_time
@@ -237,16 +352,12 @@ class Client:
         :param verbose: If set to 1, print the execution time.
         :raises ValueError: If the level is not supported.
         """
-        query = "grant " + _privilege(level) + " on " + table_name + " to " + username + ";"
+        query = ("grant " + _privilege(level) + " on " + quote_ident(table_name, self.engine)
+                 + " to " + quote_ident(username, self.engine) + ";")
 
         start_time = datetime.datetime.now()
 
-        if not self.keep_connection:
-            self.connect()
-        self.cursor.execute(query)
-        self.conn.commit()
-        if not self.keep_connection:
-            self.close()
+        self._run(query)
         duration = datetime.datetime.now() - start_time
         
         if verbose == 1:
@@ -262,16 +373,12 @@ class Client:
         :param verbose: If set to 1, print the execution time.
         :raises ValueError: If the level is not supported.
         """
-        query = "revoke " + _privilege(level) + " on " + table_name + " from " + username + ";"
+        query = ("revoke " + _privilege(level) + " on " + quote_ident(table_name, self.engine)
+                 + " from " + quote_ident(username, self.engine) + ";")
 
         start_time = datetime.datetime.now()
 
-        if not self.keep_connection:
-            self.connect()
-        self.cursor.execute(query)
-        self.conn.commit()
-        if not self.keep_connection:
-            self.close()
+        self._run(query)
         duration = datetime.datetime.now() - start_time
         
         if verbose == 1:
@@ -285,6 +392,7 @@ class Client:
         :param n: The number of rows to include in the sample (default is 100).
         :return: A Pandas DataFrame containing the sampled rows from the specified table.
         """
+        table_name, n = quote_ident(table_name, self.engine), int(n)
         if self.engine in ("postgres", "greenplum"):
             query = f"select * from {table_name} limit {n};"
         elif self.engine == "mssql":
@@ -788,7 +896,7 @@ class Client:
         else:
             raise NotImplementedError("Engine not supported")
 
-        self.execute(query, verbose=verbose)
+        self.execute(query, verbose=verbose, autocommit=True)  # KILL cannot run inside a transaction
 
     def cancel_query(self, session_id, verbose=0):
         """
@@ -797,6 +905,7 @@ class Client:
         :param session_id: The session ID of the query to cancel.
         :param verbose: If set to 1, print the execution time.
         """
+        session_id = int(session_id)  # Only a number: it is written into the statement
         if self.engine in ("postgres", "greenplum"):
             query = f"select pg_terminate_backend({session_id});"
         elif self.engine == "mssql":
@@ -804,7 +913,7 @@ class Client:
         else:
             raise NotImplementedError("Engine not supported")
 
-        self.execute(query, verbose=verbose)
+        self.execute(query, verbose=verbose, autocommit=True)  # KILL cannot run inside a transaction
 
     def cancel_locked_queries(self, verbose=0):
         """
@@ -819,7 +928,7 @@ class Client:
             print("Canceled !")
 
 
-def create_client(host, port, database, username, password, engine, keep_connection):
+def create_client(host, port, database, username, password, engine, keep_connection, trust_server_certificate=False):
     """
     Creates a SQL Client instance for database operations.
 
@@ -835,6 +944,7 @@ def create_client(host, port, database, username, password, engine, keep_connect
     :param engine: str - The database engine to use; supported values are 'postgres' and 'mssql'.
     :param keep_connection: bool - If True, the connection will be maintained until explicitly closed.
                             If False, the connection will be opened and closed for each operation.
+    :param trust_server_certificate: bool - SQL Server only: accept the server certificate without validating it.
     :return: Client - A `Client` instance configured for interacting with the specified database.
     """
     client = Client(host=host,
@@ -843,7 +953,8 @@ def create_client(host, port, database, username, password, engine, keep_connect
                     username=username,
                     password=password,
                     engine=engine,
-                    keep_connection=keep_connection)
+                    keep_connection=keep_connection,
+                    trust_server_certificate=trust_server_certificate)
     return client
 
 
@@ -865,6 +976,8 @@ def create_client_from_config(config):
                    - engine: str - The database engine to use; supported values are 'postgres' and 'mssql'.
                    - keep_connection: bool - If True, the connection will be maintained until explicitly closed.
                                               If False, the connection will be opened and closed for each operation.
+                   - trust_server_certificate: bool - SQL Server only: accept the server certificate without
+                                              validating it (default False).
     :return: Client - A `Client` instance configured for interacting with the specified database.
     """
     client = Client(host=config.get("host"),
@@ -873,7 +986,8 @@ def create_client_from_config(config):
                     username=config.get("username"),
                     password=config.get("password"),
                     engine=config.get("engine"),
-                    keep_connection=config.get("keep_connection", False))
+                    keep_connection=config.get("keep_connection", False),
+                    trust_server_certificate=config.get("trust_server_certificate", False))
     return client
 
 
@@ -888,10 +1002,8 @@ def truncate_table(db_client, table_name, if_exists):
     """
     
     if if_exists == "truncate":
-        if db_client.engine in ("postgres", "greenplum"):
-            sql = f"TRUNCATE TABLE {table_name};"
-        elif db_client.engine == "mssql":
-            sql = f"TRUNCATE TABLE {table_name};"
+        if db_client.engine in ("postgres", "greenplum", "mssql"):
+            sql = f"TRUNCATE TABLE {quote_ident(table_name, db_client.engine)};"
         else:
             raise NotImplementedError("Engine not supported for truncate operation")
         
@@ -906,14 +1018,16 @@ def truncate_table(db_client, table_name, if_exists):
     return if_exists
 
 
-def dataframe_to_csv(dataframe, output_file, sep=";", encoding='latin_1', mode='w', verbose=0):
+def dataframe_to_csv(dataframe, output_file, sep=";", encoding="utf-8", mode='w', header=True, verbose=0):
     """
     Save a Pandas DataFrame to a CSV file.
 
     :param dataframe: The Pandas DataFrame to be saved.
     :param output_file: The path to the output CSV file.
     :param sep: The delimiter to use between fields in the CSV file.
-    :param encoding: The character encoding for the CSV file (default is 'latin_1').
+    :param encoding: The character encoding for the CSV file (default is 'utf-8').
+    :param mode: 'w' to overwrite the file, 'a' to append to it.
+    :param header: Write the column names (default True).
     """
     
     start_time = datetime.datetime.now()
@@ -922,14 +1036,15 @@ def dataframe_to_csv(dataframe, output_file, sep=";", encoding='latin_1', mode='
                      sep=sep,
                      encoding=encoding,
                      index=False,
-                     mode=mode)
+                     mode=mode,
+                     header=header)
 
     duration = datetime.datetime.now() - start_time
     if verbose == 1:
         print(f'Execution time: {duration}')
 
 
-def db_to_csv(query, db_client, output_file, sep=";", encoding='latin_1', chunksize=None, verbose=0):
+def db_to_csv(query, db_client, output_file, sep=";", encoding="utf-8", chunksize=None, verbose=0):
     """
     Execute a SQL query and save the result to a CSV file.
 
@@ -937,7 +1052,7 @@ def db_to_csv(query, db_client, output_file, sep=";", encoding='latin_1', chunks
     :param db_client: An instance of the `Client` class for connecting to the database.
     :param output_file: The path to the output CSV file.
     :param sep: The delimiter to use between fields in the CSV file.
-    :param encoding: The character encoding for the CSV file (default is 'latin_1').
+    :param encoding: The character encoding for the CSV file (default is 'utf-8').
     """
 
     start_time = datetime.datetime.now()
@@ -947,12 +1062,13 @@ def db_to_csv(query, db_client, output_file, sep=";", encoding='latin_1', chunks
         chunks = db_client.read_sql(query, chunksize=chunksize)
 
         for i, chunk in enumerate(chunks):
-            mode = "w" if i == 0 else "a"
+            first = (i == 0)
             dataframe_to_csv(dataframe=chunk,
                             output_file=output_file,
                             sep=sep,
                             encoding=encoding,
-                            mode=mode)
+                            mode="w" if first else "a",
+                            header=first)  # Column names once, at the top of the file
 
             total_rows += len(chunk)
             

@@ -19,6 +19,8 @@ class FakeCursor:
 
 
 class FakeConnection:
+    autocommit = False
+
     def commit(self):
         pass
 
@@ -104,3 +106,21 @@ def test_metadata_methods_return_an_empty_frame_when_the_query_fails(make_client
 
     assert result.empty
     assert len(result.columns) > 0  # expected columns are kept for the UI
+
+
+def test_grant_quotes_unusual_names(make_client):
+    client = make_client("postgres")
+
+    client.grant("public.sales; drop table users", "analyst", "select")
+
+    assert client.cursor.queries == ['grant select on public."sales; drop table users" to analyst;']
+
+
+def test_cancel_query_only_accepts_a_session_number(make_client):
+    client = make_client("mssql")
+
+    with pytest.raises(ValueError):
+        client.cancel_query("53; drop table users")
+    client.cancel_query("53")
+
+    assert client.cursor.queries == ["kill 53;"]
