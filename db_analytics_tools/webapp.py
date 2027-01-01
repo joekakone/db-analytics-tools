@@ -33,7 +33,7 @@ from psycopg2 import OperationalError
 import db_analytics_tools as db
 import db_analytics_tools.integration as dbi
 from db_analytics_tools.airflow import AirflowRESTAPI
-from db_analytics_tools.scheduler import CronManager
+from db_analytics_tools.scheduler import CronManager, validate_db_cli_command
 from db_analytics_tools.mail import MailSender
 
 #####################################################################################################################################
@@ -156,6 +156,8 @@ class DBAnalyticsUI:
         self.allowed_users = config.get("auth_config", {}).get("allowed_users", [])
         self.auth_enabled = config.get("auth_config", {}).get("auth_enabled", False)
         self.mail_enabled = config.get("email_support", {}).get("email_host", None)
+        # The scheduler edits the crontab of the account running the UI: only with an explicit opt-in
+        self.cron_enabled = config.get("cron_enabled", False) is True
 
         #############################################################################################################################
         # Initialize session state variables if they don't exist
@@ -420,7 +422,19 @@ class DBAnalyticsUI:
         #############################################################################################################################
         st.markdown("---")
         st.subheader("Scheduled Jobs ⏰")
-        
+        CRON_COMMAND_EXAMPLE = (
+            "e.g. db_cli --engine postgres --host localhost --port 5432 --database dwh --user etl "
+            "--password-file ~/.db_password --start 3 --stop 1 --freq m --functions prod.fn_sales prod.fn_sales_monthly"
+        )
+
+        if not self.cron_enabled:
+            st.info(
+                "The scheduler is disabled. It edits the crontab of the account running this UI: "
+                'to use it, set `"cron_enabled": true` in the configuration file.',
+                width='stretch'
+            )
+            return
+
         cron_manager = CronManager()
         try:
             cron_jobs = cron_manager.read()
@@ -450,8 +464,6 @@ class DBAnalyticsUI:
                     selected_job = st.selectbox("Select a job for action", cron_jobs['id'].unique())
                     selected_job_id = selected_job.replace("DB_TOOLS_ID:", "")
                     selected_job_df = cron_jobs[cron_jobs['id'] == selected_job]
-                    selected_job_command = selected_job_df.iloc[0]['cmd']
-                    selected_job_schedule_interval = selected_job_df.iloc[0]['schedule']
                     is_disabled = selected_job_df.iloc[0]['raw'].startswith("#")
                     
                     c1, c2, c3 = st.columns(3)
@@ -460,25 +472,25 @@ class DBAnalyticsUI:
                         with st.form("reschedule_job", clear_on_submit=False, border=False):
                             schedule_interval = st.text_input("Reschedule Job", placeholder="e.g. 0 0 * * *")
                             if st.form_submit_button("📝 Reschedule", width='stretch'):
-                                cron_manager.update(
-                                    comment=selected_job_id,
-                                    new_cmd=selected_job_command,
-                                    new_schedule=schedule_interval
-                                )
-                                logger.info("Cron job '%s' rescheduled to '%s'", selected_job_id, schedule_interval)
-                                st.success(f"Job rescheduled to {schedule_interval}.")
+                                try:
+                                    cron_manager.update(comment=selected_job_id, new_schedule=schedule_interval)
+                                except ValueError as e:
+                                    st.error(str(e))
+                                else:
+                                    logger.info("Cron job '%s' rescheduled to '%s'", selected_job_id, schedule_interval)
+                                    st.success(f"Job rescheduled to {schedule_interval}.")
 
                     with c2:
                         with st.form("update_command", clear_on_submit=False, border=False):
-                            job_command = st.text_input("Update Job Command", placeholder="e.g. db_cli --engine greenplum --host localhost --port 5432 --database cdrfw --user joekakone --password mypassword --start 3 --stop 1 --freq m --functions prod.fn_preprocess_sales prod.fn_agregate_sales")
+                            job_command = st.text_input("Update Job Command", placeholder=CRON_COMMAND_EXAMPLE)
                             if st.form_submit_button("📝 Update Command", width='stretch'):
-                                cron_manager.update(
-                                    comment=selected_job_id,
-                                    new_cmd=job_command,
-                                    new_schedule=selected_job_schedule_interval
-                                )
-                                logger.info("Cron job '%s' command updated to: %s", selected_job_id, job_command)
-                                st.success(f"Job command updated to {job_command}.")
+                                try:
+                                    cron_manager.update(comment=selected_job_id, new_cmd=validate_db_cli_command(job_command))
+                                except ValueError as e:
+                                    st.error(str(e))
+                                else:
+                                    logger.info("Cron job '%s' command updated.", selected_job_id)
+                                    st.success("Job command updated.")
 
                     with c3:
                         st.markdown('<div style="margin-bottom: 0.15rem;"><span style="font-size: 14px; margin-bottom: 0rem;">⚠️ Use with caution !</span></div>', unsafe_allow_html=True)
@@ -509,7 +521,7 @@ class DBAnalyticsUI:
         
         with tabs[1]:
             with st.form("schedule_job_form", clear_on_submit=True, border=False):
-                job_command = st.text_input("Command to Schedule", placeholder="e.g. db_cli --engine postgres --host localhost --port 5432 --database cdrfw --user joekakone --password Password123 --start 3 --stop 1 --functions bibox.fn_gros_ad_lu_agents bibox.fn_gros_ad_lu_agents_month_alignement --frequency m")
+                job_command = st.text_input("Command to Schedule", placeholder=CRON_COMMAND_EXAMPLE)
                 job_schedule = st.text_input("Cron Schedule", placeholder="e.g. 0 0 * * *")
                 job_comment = st.text_input("Unique Job Comment (ID)", placeholder="e.g. db_sync_weekly")
                 submit_job = st.form_submit_button("Schedule Job", type="primary", width='stretch')
@@ -518,11 +530,15 @@ class DBAnalyticsUI:
                     if not job_command or not job_schedule or not job_comment:
                         st.error("Please fill in all fields to schedule a job.")
                     else:
-                        success = cron_manager.create(job_command, job_schedule, comment=job_comment)
+                        try:
+                            success = cron_manager.create(validate_db_cli_command(job_command), job_schedule, comment=job_comment)
+                        except ValueError as e:
+                            st.error(str(e))
+                            success = None
                         if success:
                             logger.info("Cron job '%s' created with schedule '%s'", job_comment, job_schedule)
                             st.success(f"Job '{job_comment}' scheduled successfully!")
-                        else:
+                        elif success is False:
                             logger.warning("Failed to create cron job '%s': comment already exists.", job_comment)
                             st.error(f"A job with the comment '{job_comment}' already exists.")            
     #################################################################################################################################

@@ -283,6 +283,8 @@ DB Analytics Tools UI is a web-based GUI  (`db_analytics_tools.webapp.DBAnalytic
 cp config.example.json config.json  # then edit config.json
 db_tools start --config config.json --address 127.0.0.1 --port 8050
 ```
+The "Scheduled Jobs" section edits the crontab of the account running the UI. It is disabled unless the configuration contains `"cron_enabled": true`, and it only schedules `db_cli` commands.
+
 ![](https://joekakone.github.io/db-analytics-tools/static/img/db-analytics-tools-ui-screenshot.png)
 
 ### Authentication
