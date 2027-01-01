@@ -12,14 +12,18 @@ permissions:
 
 jobs:
   test:
-    name: Python ${{ matrix.python-version }}
+    name: Python ${{ matrix.python-version }}, pandas ${{ matrix.pandas }}
     runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
       matrix:
-        # 3.10 resolves pandas 2.x, 3.13 resolves pandas 3.x: both major versions are exercised.
-        python-version: ["3.10", "3.13"]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        pandas: ["2.2.*", "3.*"]
+        exclude:
+          # pandas 3 requires Python 3.11 or later
+          - python-version: "3.10"
+            pandas: "3.*"
 
     steps:
     - uses: actions/checkout@v4
@@ -34,7 +38,9 @@ jobs:
       run: |
         python -m pip install --upgrade pip
         pip install build twine pytest
-        pip install .
+        # Every extra but airflow: the tests do not need Apache Airflow
+        pip install ".[postgres,mssql,ui,ml]" "pandas==${{ matrix.pandas }}"
+        python -c "import pandas; print('pandas', pandas.__version__)"
 
     - name: Check package import
       run: python -c "import db_analytics_tools as db; print(db.__version__)"
@@ -48,3 +54,99 @@ jobs:
 
     - name: Check distributions metadata
       run: twine check dist/*
+
+  core-install:
+    name: Base install (no extras)
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+        cache: pip
+
+    - name: Install the package without extras
+      run: |
+        python -m pip install --upgrade pip
+        pip install .
+
+    - name: Import the modules that do not need extras
+      run: python -c "import db_analytics_tools, db_analytics_tools.integration, db_analytics_tools.cli, db_analytics_tools.airflow_api"
+
+  integration:
+    name: Integration (PostgreSQL, SQL Server)
+    runs-on: ubuntu-latest
+
+    env:
+      # Throwaway passwords for the service containers of this run only
+      DB_PASSWORD_CI: Ci-${{ github.run_id }}-Pw1
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: Ci-${{ github.run_id }}-Pw1
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Ci-${{ github.run_id }}-Pw1
+        ports:
+          - 1433:1433
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+        cache: pip
+
+    - name: Install package and tools
+      run: |
+        python -m pip install --upgrade pip
+        pip install pytest ".[postgres,mssql,ui,ml]"
+
+    - name: Wait for SQL Server
+      run: |
+        python - <<'EOF'
+        import os, time, pyodbc
+        for attempt in range(60):
+            try:
+                pyodbc.connect(
+                    "DRIVER={ODBC Driver 18 for SQL Server};SERVER=localhost,1433;UID=sa;"
+                    f"PWD={os.environ['DB_PASSWORD_CI']};TrustServerCertificate=yes;", timeout=5
+                ).close()
+                break
+            except pyodbc.Error:
+                time.sleep(2)
+        else:
+            raise SystemExit("SQL Server did not start")
+        EOF
+
+    - name: Run integration tests
+      if: hashFiles('tests/integration/**/*.py') != ''
+      env:
+        DBAT_TEST_PG_HOST: localhost
+        DBAT_TEST_PG_PORT: "5432"
+        DBAT_TEST_PG_DATABASE: postgres
+        DBAT_TEST_PG_USER: postgres
+        DBAT_TEST_PG_PASSWORD: ${{ env.DB_PASSWORD_CI }}
+        DBAT_TEST_MSSQL_HOST: localhost
+        DBAT_TEST_MSSQL_PORT: "1433"
+        DBAT_TEST_MSSQL_DATABASE: master
+        DBAT_TEST_MSSQL_USER: sa
+        DBAT_TEST_MSSQL_PASSWORD: ${{ env.DB_PASSWORD_CI }}
+        DBAT_TEST_MSSQL_TRUST_CERT: "yes"
+      run: python -m pytest -v -rs tests/integration
