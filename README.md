@@ -333,7 +333,7 @@ db_cli --engine postgres --host localhost --port 5432 --database dwh --username 
 We also provide a class for interacting with the Apache Airflow REST API.
 ```py
 # Import Airflow class
-from db_analytics_tools.airflow import AirflowRESTAPI
+from db_analytics_tools.airflow_api import AirflowRESTAPI
 
 # Airflow Config
 AIRFLOW_BASE_URL = "http://localhost:8080"

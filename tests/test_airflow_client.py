@@ -5,7 +5,7 @@ from unittest import mock
 
 import pytest
 
-import db_analytics_tools.airflow as af
+import db_analytics_tools.airflow_api as af
 
 
 def _response(status_code=200, payload=None):
