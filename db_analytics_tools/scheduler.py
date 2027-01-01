@@ -26,6 +26,56 @@ logger = logging.getLogger(__name__)
 
 
 #####################################################################################################
+# Input validation: every value ends up in one crontab line
+#####################################################################################################
+CRON_FIELD = re.compile(r"^[0-9A-Za-z*/,\-]+$")
+JOB_ID = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
+
+
+def validate_schedule(schedule):
+    """
+    Check a cron schedule of 5 fields (minute hour day-of-month month day-of-week), e.g. '0 2 * * *'.
+
+    :return: The schedule with single spaces between fields.
+    :raises ValueError: If the schedule is not 5 valid cron fields.
+    """
+    fields = str(schedule).split()
+    if len(fields) != 5 or not all(CRON_FIELD.match(field) for field in fields):
+        raise ValueError(f"Invalid cron schedule {schedule!r}: expected 5 fields, e.g. '0 2 * * *'.")
+    return " ".join(fields)
+
+
+def validate_job_id(comment):
+    """
+    Check a job ID: it is stored in the crontab and used as the name of the job's log file.
+
+    :raises ValueError: If the ID is not 1 to 64 letters, digits, '_' or '-'.
+    """
+    if not isinstance(comment, str) or not JOB_ID.match(comment):
+        raise ValueError(f"Invalid job ID {comment!r}: use 1 to 64 letters, digits, '_' or '-'.")
+    return comment
+
+
+def validate_command(cmd):
+    """
+    Check that a command fits on one crontab line and can be parsed back.
+
+    Newlines would add crontab entries, '%' is turned into a newline by cron,
+    and '#' and '>>' would break the parsing of the job ID and log file.
+
+    :raises ValueError: If the command is empty or contains one of these characters.
+    """
+    cmd = str(cmd).strip()
+    if not cmd:
+        raise ValueError("The command is empty.")
+    for forbidden in ("\n", "\r", "%", "#", ">>"):
+        if forbidden in cmd:
+            raise ValueError(f"The command cannot contain {forbidden!r}.")
+    return cmd
+#####################################################################################################
+
+
+#####################################################################################################
 # CronManager Class Definition
 #####################################################################################################
 class CronManager:
@@ -127,6 +177,9 @@ class CronManager:
         """
         Adds a new cron job with a specific schedule and unique comment ID.
         """
+        comment = validate_job_id(comment)
+        schedule = validate_schedule(schedule)
+        cmd = validate_command(f"{cmd} {args}" if args else cmd)
         logger.info(f"Attempting to create cron job with ID target: '{comment}'")
         lines = self._get_all_lines()
         pattern = self._get_id_pattern(comment)
@@ -135,9 +188,8 @@ class CronManager:
             logger.error(f"Creation failed: Cron job with ID '{comment}' already exists.")
             return False
 
-        full_cmd = f"{cmd} {args}" if args else cmd
         full_path = os.path.join(self.app_log_dir, f"{comment}.log")
-        new_entry = f"{schedule} {full_cmd} >> {full_path} # {self.app_id_prefix}{comment}"
+        new_entry = f"{schedule} {cmd} >> {full_path} # {self.app_id_prefix}{comment}"
         lines.append(new_entry)
         
         self._write_crontab(lines)
@@ -176,6 +228,8 @@ class CronManager:
         """
         Updates an existing cron job's schedule or command identified by its comment ID.
         """
+        new_schedule = validate_schedule(new_schedule) if new_schedule else None
+        new_cmd = validate_command(new_cmd) if new_cmd else None
         logger.info(f"Initiating update configuration request for job ID: '{comment}'")
         lines = self._get_all_lines()
         pattern = self._get_id_pattern(comment)
