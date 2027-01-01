@@ -34,6 +34,11 @@ setup(
         "Source Code": "https://github.com/joekakone/db-analytics-tools",
     },
     license="MIT",
+    classifiers=[
+        "License :: OSI Approved :: MIT License",
+        "Programming Language :: Python :: 3",
+        "Operating System :: OS Independent",
+    ],
     author="Joseph Konka",
     author_email="konka.datanalytics@gmail.com",
     description="Databases Tools for Data Analytics",
