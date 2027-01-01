@@ -13,6 +13,8 @@
 #####################################################################################################################################
 import os
 import io
+import html
+import hmac
 import json
 import time
 import datetime
@@ -42,6 +44,75 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 )
 logger = logging.getLogger("DBAnalyticsUI")
+#####################################################################################################################################
+
+
+#####################################################################################################################################
+# Authentication Configuration Checks
+#####################################################################################################################################
+# Set by `db_tools start --insecure-no-auth` for the Streamlit process it launches.
+INSECURE_NO_AUTH_ENV = "DB_TOOLS_INSECURE_NO_AUTH"
+
+# Keys read from the "auth_config" section of the configuration
+AUTH_CONFIG_KEYS = {"auth_enabled", "secret_question", "secret_answer", "allowed_users"}
+
+
+def secret_answer_matches(answer, expected_answer):
+    """
+    Compare a login answer with the expected one, case-insensitively and in constant time
+    (a plain == leaks, through its duration, how many leading characters are right).
+    """
+    return hmac.compare_digest(answer.lower().encode("utf-8"), expected_answer.lower().encode("utf-8"))
+
+
+def insecure_no_auth_allowed():
+    """
+    Return True when the UI was explicitly started without authentication (--insecure-no-auth).
+    """
+    return os.environ.get(INSECURE_NO_AUTH_ENV) == "1"
+
+
+def check_auth_config(config, allow_no_auth=False):
+    """
+    Check that the configuration protects the UI, which gives full access to databases,
+    Airflow and scheduled commands.
+
+    :param config: The UI configuration dictionary.
+    :param allow_no_auth: True when the UI was explicitly started with --insecure-no-auth.
+    :return: A list of error messages; empty when the UI can start.
+    """
+    auth_config = config.get("auth_config") or {}
+    if not isinstance(auth_config, dict):
+        return ["auth_config must be a JSON object."]
+
+    # A misspelled key would silently leave authentication disabled
+    if "enabled" in auth_config:
+        return ['auth_config.enabled is not a supported key: rename it to "auth_enabled".']
+    unknown_keys = sorted(set(auth_config) - AUTH_CONFIG_KEYS)
+    if unknown_keys:
+        logger.warning("Ignoring unknown auth_config keys: %s", ", ".join(unknown_keys))
+
+    auth_enabled = auth_config.get("auth_enabled", False)
+    if not isinstance(auth_enabled, bool):
+        return [f"auth_config.auth_enabled must be true or false (JSON boolean), got {auth_enabled!r}."]
+
+    if not auth_enabled:
+        if allow_no_auth:
+            return []
+        return [
+            "Authentication is disabled: anyone who can reach the UI would get full access to the configured "
+            "databases, Airflow instances and scheduled jobs. Enable it in config.json "
+            "(auth_config.auth_enabled: true, with a secret_answer and allowed_users), or start the UI with "
+            "--insecure-no-auth to run it without authentication on purpose."
+        ]
+
+    errors = []
+    if not str(auth_config.get("secret_answer") or "").strip():
+        errors.append("auth_config.secret_answer is empty: set the answer users must give to log in.")
+    allowed_users = auth_config.get("allowed_users")
+    if not isinstance(allowed_users, list) or not any(str(user).strip() for user in allowed_users):
+        errors.append("auth_config.allowed_users must list at least one user name.")
+    return errors
 #####################################################################################################################################
 
 
@@ -157,15 +228,24 @@ class DBAnalyticsUI:
         Launch the Streamlit application.
         """
         st.set_page_config(page_title=self.app_title, page_icon=self.app_favicon, layout="wide")
-        
+
         #############################################################################################################################
         # 1. Authentication
         #############################################################################################################################
+        # Fail closed: never serve the UI with an unsafe authentication configuration,
+        # even when this script is started directly with `streamlit run`.
+        config_errors = check_auth_config(self.config, allow_no_auth=insecure_no_auth_allowed())
+        if config_errors:
+            for error in config_errors:
+                logger.error("Refusing to serve the UI: %s", error)
+                st.error(error, width='stretch')
+            return
+
         if (not self.auth_enabled) or (not self.check_auth()) or (not st.session_state.auth_status):
             if (not self.auth_enabled):
                 st.session_state.user = "Guest"
                 st.session_state.auth_status = True
-                st.warning("Authentication is disabled. Visitor access granted with limited functionality.", width='stretch')
+                st.warning("Authentication is disabled (--insecure-no-auth): anyone who can reach this page has full access.", width='stretch')
             else:
                 return
 
@@ -198,7 +278,7 @@ class DBAnalyticsUI:
         if not st.session_state.auth_status:
             col1, col2, col3 = st.columns([1, 2, 1])
             with col2:
-                st.markdown(f'<div style="text-align: center;"><img src="{self.app_logo}" width="150"></div>', unsafe_allow_html=True)
+                st.markdown(f'<div style="text-align: center;"><img src="{html.escape(self.app_logo, quote=True)}" width="150"></div>', unsafe_allow_html=True)
                 st.markdown('<h1 style="text-align: center;">Authentication 🔒</h1>', unsafe_allow_html=True)
                 
                 # Credentials Form
@@ -213,13 +293,13 @@ class DBAnalyticsUI:
                     if user == "" or answer == "":
                         logger.warning("Login attempt with missing credentials.")
                         st.error("Missing credentials!", width='stretch')
-                    elif not (user in self.allowed_users or self.allowed_users == []):
+                    elif user not in self.allowed_users:
                         logger.warning("Unauthorized login attempt for user: %s", user)
                         st.error("You are not allowed ! Please contact the administrator.", width='stretch')
                     elif not accept:
                         logger.warning("Login rejected for user %s: terms and conditions not accepted.", user)
                         st.error("You must accept the terms and conditions to get access to the application.", width='stretch')
-                    elif answer.lower() == expected_answer.lower() and (user in self.allowed_users or self.allowed_users == []):
+                    elif secret_answer_matches(answer, expected_answer) and user in self.allowed_users:
                         logger.info("User '%s' authenticated successfully.", user)
                         st.session_state.auth_status = True
                         st.session_state.user = user
@@ -248,8 +328,8 @@ class DBAnalyticsUI:
             st.markdown(f'<h2 style="text-align: center;">DB Analytics Tools</h2>', unsafe_allow_html=True)
             st.markdown(f'<p style="text-align: center;">Speed up your analytics workflows</p>', unsafe_allow_html=True)
             if self.app_logo:
-                st.markdown(f'<div style="text-align: center;"><img src="{self.app_logo}" width="150"></div>', unsafe_allow_html=True)
-            st.markdown(f'<p style="text-align: center;">Hello <strong>{st.session_state.user}</strong></p>', unsafe_allow_html=True)
+                st.markdown(f'<div style="text-align: center;"><img src="{html.escape(self.app_logo, quote=True)}" width="150"></div>', unsafe_allow_html=True)
+            st.markdown(f'<p style="text-align: center;">Hello <strong>{html.escape(str(st.session_state.user))}</strong></p>', unsafe_allow_html=True)
             #########################################################################################################################
             
             
@@ -290,22 +370,10 @@ class DBAnalyticsUI:
             #########################################################################################################################
             if st.button("Logout", type="primary", width='stretch'):
                 logger.info("User '%s' logged out.", st.session_state.get("user", "Unknown"))
-                st.session_state.auth_status = False
-                st.session_state.user = None
-                st.session_state.current_client = None
-                st.session_state.current_server_name = None
-                st.session_state.active_module = None
-                st.session_state.current_airflow = None
-                st.session_state.current_airflow_name = None
-                st.session_state.db_metadatas = {}
-                st.session_state.table_preview_df = None
-                st.session_state.table_preview_name = None
-                st.session_state.active_sessions_df = None
-                st.session_state.airflow_dags_all = None
-                st.session_state.airflow_dags_active = None
-                st.session_state.selected_dag_details = None
-                st.session_state.selected_dag_tasks = None
-                st.session_state.selected_dag_name = None
+                # Clear the whole session (clients, cached query results, pipelines...), so that nothing
+                # from this user stays available; __init__ restores the defaults on the next run.
+                for key in list(st.session_state.keys()):
+                    del st.session_state[key]
                 st.rerun()
             #########################################################################################################################
             
@@ -1749,14 +1817,28 @@ def main():
     parser = argparse.ArgumentParser(description="Launch DB Analytics Tools UI")
     parser.add_argument("action", choices=["start"], help="Command to run the application")
     parser.add_argument("--config", required=True, help="Path to the configuration file eg. config.json")
-    parser.add_argument("--address", default="0.0.0.0", help="Server address to bind Streamlit (default: 0.0.0.0)")
+    parser.add_argument(
+        "--address", default="127.0.0.1",
+        help="Server address to bind Streamlit (default: 127.0.0.1, local access only; use 0.0.0.0 to listen on all interfaces)"
+    )
     parser.add_argument("--port", type=int, default=8050, help="Server port to bind Streamlit (default: 8050)")
+    parser.add_argument(
+        "--insecure-no-auth", action="store_true",
+        help="Allow starting the UI with authentication disabled. Anyone who can reach the UI then gets full access."
+    )
 
     args = parser.parse_args()
 
     # Load the configuration
     with open(args.config, "r") as f:
         config_data = json.load(f)
+
+    # Fail fast, before launching Streamlit, if the UI would be served without protection
+    config_errors = check_auth_config(config_data, allow_no_auth=args.insecure_no_auth)
+    if config_errors:
+        parser.exit(2, "".join(f"error: {error}\n" for error in config_errors))
+    if args.insecure_no_auth:
+        logger.warning("Starting the UI with --insecure-no-auth: anyone who can reach it gets full access.")
 
     # Streamlit script content to initialize the app and run UI.start
     streamlit_script = f"""
@@ -1777,6 +1859,13 @@ app.run()
         temp_file.write(streamlit_script.encode("utf-8"))
         temp_filename = temp_file.name
 
+    # The app re-checks the authentication configuration: tell it whether --insecure-no-auth was given
+    env = dict(os.environ)
+    if args.insecure_no_auth:
+        env[INSECURE_NO_AUTH_ENV] = "1"
+    else:
+        env.pop(INSECURE_NO_AUTH_ENV, None)
+
     # Run Streamlit with the temporary file
     try:
         subprocess.run([
@@ -1784,7 +1873,7 @@ app.run()
             "--server.address", args.address,
             "--server.port", str(args.port),
             "--server.headless", "true"
-        ])
+        ], env=env)
     finally:
         if os.path.exists(temp_filename):
             os.remove(temp_filename)
