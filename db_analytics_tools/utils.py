@@ -283,9 +283,12 @@ class Client:
         """
         if not self.keep_connection or self.conn is None:
             self.connect()
-        previous_autocommit = self.conn.autocommit
+        # Only touch autocommit when asked: some DB-API connections have no such attribute
+        # (sqlite3 before Python 3.12)
+        previous_autocommit = None
         try:
             if autocommit:
+                previous_autocommit = self.conn.autocommit
                 self.conn.autocommit = True
             if params is None:
                 self.cursor.execute(query)
@@ -298,7 +301,7 @@ class Client:
                 self.conn.rollback()
             raise
         finally:
-            if autocommit and self.conn is not None:
+            if autocommit and previous_autocommit is not None and self.conn is not None:
                 self.conn.autocommit = previous_autocommit
             if not self.keep_connection:
                 self._disconnect()
