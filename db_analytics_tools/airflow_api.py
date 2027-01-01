@@ -458,14 +458,20 @@ def create_client_from_airflow(airflow_conn_id):
     return client
 
     
-def fetch_data(query, connection_id, output_file, html_file):
+def fetch_data(query, connection_id, output_file, html_file, table_prefix=""):
     """
     Fetches data from a database and saves it to a CSV file and an HTML file.
     :param query: SQL query to execute.
     :param connection_id: Database client.
     :param output_file: Path to the output CSV file.
     :param html_file: Path to the output HTML file.
+    :param table_prefix: Text shown before each table name, such as a schema name and a dot ("sales.").
     """
+    from html import escape as html_escape
+
+    def escape(value):
+        return html_escape(str(value))
+
     # Get data
     print("Get data")
     df = connection_id.get_pandas_df(query)
@@ -479,18 +485,18 @@ def fetch_data(query, connection_id, output_file, html_file):
     html = "\n".join([
         f"""
         <tr>
-            <td>{row.check_date}</td>
-            <td style="text-align: center;">{row.tableid}</td>
-            <td>bibox.{row.tablename}</td>
-            <td>{row.last_date}</td>
-            <td>{row.load_date}</td>
-            <td style="text-align: center; font-weight: bold; color: {row.color};">{row.status}</td>
-            <td style="text-align: center;">{row.nb_missing_dates}</td>
+            <td>{escape(row.check_date)}</td>
+            <td style="text-align: center;">{escape(row.tableid)}</td>
+            <td>{escape(table_prefix)}{escape(row.tablename)}</td>
+            <td>{escape(row.last_date)}</td>
+            <td>{escape(row.load_date)}</td>
+            <td style="text-align: center; font-weight: bold; color: {row.color};">{escape(row.status)}</td>
+            <td style="text-align: center;">{escape(row.nb_missing_dates)}</td>
         </tr>"""
         for _, row in df.iterrows()
     ])
     # Save HTML
-    with open(html_file, "w") as f:
+    with open(html_file, "w", encoding="utf-8") as f:
         f.write(html)
 
 

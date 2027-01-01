@@ -2,6 +2,7 @@
 Module for generating HTML email content for ETL job status updates.
 """
 
+import html
 import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -207,11 +208,11 @@ MAIL_CONTENT = """
     </style>
 </head>
 <body>
-Bonjour à tous,<br>
+Hello,<br>
 <br>
-L'exécution du job <strong>{etl_name}</strong> est terminée.<br>
+The <strong>{etl_name}</strong> job has finished.<br>
 <br>
-Ci-dessous le statut de mise à jour des tables:
+Update status of the tables:
 <br>
 <table>
     <tr>
@@ -227,26 +228,30 @@ Ci-dessous le statut de mise à jour des tables:
 </table>
 
 <br>
-Bonne réception.<br>
-Big Data & Customer Analytics
+{signature}
 <hr>
-<i>Attention : Ce mail a été généré automatiquement.</i>
+<i>This email was generated automatically.</i>
 </body>
 </html>
 """
 ##################################################################################################
 
-def generate_mail(etl_name, html_table, html_template=MAIL_CONTENT):
+def generate_mail(etl_name, html_table, html_template=MAIL_CONTENT, signature="DB Analytics Tools"):
     """
     Generate the HTML content for the email.
-    
+
     Args:
-        html_template (str): The HTML template for the email.
         etl_name (str): The name of the ETL process.
-        
+        html_table (str): Path to the file holding the HTML rows of the status table.
+        html_template (str): The HTML template for the email, with the ``{etl_name}``,
+            ``{html_table}`` and ``{signature}`` fields.
+        signature (str): The sender's signature, as HTML.
+
     Returns:
         str: The generated HTML content.
     """
-    return html_template.format(etl_name=etl_name, html_table=open(html_table, "r").read())
+    with open(html_table, "r", encoding="utf-8") as f:
+        rows = f.read()
+    return html_template.format(etl_name=html.escape(str(etl_name)), html_table=rows, signature=signature)
 
 
