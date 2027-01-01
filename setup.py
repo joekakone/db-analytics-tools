@@ -62,7 +62,6 @@ setup(
     entry_points={
         "console_scripts": [
             "db_tools=db_analytics_tools.webapp:main",
-            "db_tools_v1=db_analytics_tools.webapp_v1:main",
             "db_cli=db_analytics_tools.cli:main",
         ],
     },
