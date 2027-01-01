@@ -278,8 +278,9 @@ Iterations  : 5
 ```
 
 ## Get started with the UI
-DB Analytics Tools UI is a web-based GUI  (`db_analytics_tools.webapp.DBAnalyticsUI`). No need to code, all you need is a JSON config file. Run the command below :
+DB Analytics Tools UI is a web-based GUI  (`db_analytics_tools.webapp.DBAnalyticsUI`). No need to code, all you need is a JSON config file. Start from [`config.example.json`](config.example.json), keep your copy out of version control (it contains credentials), then run the command below :
 ```sh
+cp config.example.json config.json  # then edit config.json
 db_tools start --config config.json --address 127.0.0.1 --port 8050
 ```
 ![](https://joekakone.github.io/db-analytics-tools/static/img/db-analytics-tools-ui-screenshot.png)

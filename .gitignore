@@ -131,3 +131,8 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# Local configuration copies and scratch files (may contain secrets)
+config copy*.json
+config.local.json
+sandbox.txt
