@@ -29,6 +29,26 @@ FREQ = {
 }
 
 
+# Privilege levels accepted by Client.grant() / Client.revoke()
+PRIVILEGES = {
+    "select": "select",
+    "update": "update",
+    "insert": "insert",
+    "delete": "delete",
+    "all": "all privileges"
+}
+
+
+def _privilege(level):
+    """
+    Return the SQL privilege for a level, or raise ValueError for an unknown level.
+    """
+    try:
+        return PRIVILEGES[level]
+    except KeyError:
+        raise ValueError(f"Unsupported privilege level {level!r}. Expected one of {tuple(PRIVILEGES)}") from None
+
+
 class Client:
     """
     SQL Client Class
@@ -211,21 +231,9 @@ class Client:
         :param username: The username of the user to whom privileges will be granted.
         :param level: The level of privileges to grant, which can be one of: 'select', 'update', 'insert', 'delete', 'all'.
         :param verbose: If set to 1, print the execution time.
+        :raises ValueError: If the level is not supported.
         """
-        levels = ("select", "update", "insert", "delete", "all")
-        try:
-            assert level in levels
-        except Exception as e:
-            print(f"Not support value for level '{level}'. Excepted {levels}")
-        
-        mapping = {
-            "select": "select",
-            "update": "update",
-            "insert": "insert",
-            "delete": "delete",
-            "all": "all privileges"
-        }
-        query = "grant " + mapping[level] + " on " + table_name + " to " + username + ";"
+        query = "grant " + _privilege(level) + " on " + table_name + " to " + username + ";"
 
         start_time = datetime.datetime.now()
 
@@ -248,16 +256,9 @@ class Client:
         :param username: The username of the user from whom privileges will be revoked.
         :param level: The level of privileges to revoke, which can be one of: 'select', 'update', 'insert', 'delete', 'all'.
         :param verbose: If set to 1, print the execution time.
+        :raises ValueError: If the level is not supported.
         """
-        assert level in ("select", "update", "insert", "delete", "all")
-        mapping = {
-            "select": "select",
-            "update": "update",
-            "insert": "insert",
-            "delete": "delete",
-            "all": "all privileges"
-        }
-        query = "revoke " + mapping[level] + " from " + username + " on " + table_name + ";"
+        query = "revoke " + _privilege(level) + " on " + table_name + " from " + username + ";"
 
         start_time = datetime.datetime.now()
 
@@ -395,11 +396,11 @@ class Client:
                 """
             else:
                 raise NotImplementedError("Engine not supported")
+
+            return self.read_sql(query)
         except Exception as e:
             print(f"Error occurred while fetching datas from db: {e}")
             return pd.DataFrame(columns=expected_columns)
-            
-        return self.read_sql(query)
 
     def get_views(self, include_all=False):
         """
@@ -451,11 +452,11 @@ class Client:
                 """
             else:
                 raise NotImplementedError("Engine not supported")
+
+            return self.read_sql(query)
         except Exception as e:
             print(f"Error occurred while fetching datas from db: {e}")
             return pd.DataFrame(columns=expected_columns)
-
-        return self.read_sql(query)
 
     def get_functions(self, include_all=False):
         """
@@ -561,11 +562,11 @@ class Client:
                 """
             else:
                 raise NotImplementedError("Engine not supported")
+
+            return self.read_sql(query)
         except Exception as e:
             print(f"Error occurred while fetching datas from db: {e}")
             return pd.DataFrame(columns=expected_columns)
-
-        return self.read_sql(query)
 
     def get_roles(self, include_groups=False):
         """
@@ -639,11 +640,11 @@ class Client:
                 """
             else:
                 raise NotImplementedError("Engine not supported")
+
+            return self.read_sql(query)
         except Exception as e:
             print(f"Error occurred while fetching datas from db: {e}")
             return pd.DataFrame(columns=expected_columns)
-
-        return self.read_sql(query)
 
     def show_sessions(self, include_all=False):
         """
@@ -752,22 +753,34 @@ class Client:
                 """
             else:
                 raise NotImplementedError("Engine not supported")
+
+            return self.read_sql(query)
         except Exception as e:
             print(f"Error occurred while fetching datas from db: {e}")
             return pd.DataFrame(columns=expected_columns)
-        
-        return self.read_sql(query)
 
     def cancel_all_queries(self, verbose=0):
         """
-        Cancel all running queries.
+        Cancel all running queries of the current user, except the session running this command.
 
         :param verbose: If set to 1, print the execution time.
         """
         if self.engine in ("postgres", "greenplum"):
-            query = "select pg_terminate_backend(pid) from pg_catalog.pg_stat_activity where usename = current_user;"
+            # Exclude the current backend: terminating it would abort this very command.
+            query = (
+                "select pg_terminate_backend(pid) from pg_catalog.pg_stat_activity "
+                "where usename = current_user and pid <> pg_backend_pid();"
+            )
         elif self.engine == "mssql":
-            query = "kill (select session_id from sys.dm_exec_sessions where login_name = SUSER_NAME());"
+            # KILL only accepts a single literal session id: build one KILL per session,
+            # excluding the current one (@@SPID), and run them as a dynamic batch.
+            query = (
+                "DECLARE @kill NVARCHAR(MAX) = N''; "
+                "SELECT @kill = @kill + N'KILL ' + CAST(session_id AS NVARCHAR(10)) + N'; ' "
+                "FROM sys.dm_exec_sessions "
+                "WHERE login_name = SUSER_NAME() AND is_user_process = 1 AND session_id <> @@SPID; "
+                "EXEC sp_executesql @kill;"
+            )
         else:
             raise NotImplementedError("Engine not supported")
 
