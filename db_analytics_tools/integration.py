@@ -90,7 +90,7 @@ class ETL:
         # Generate continuous dates with formatted strings
         if freq.upper() == 'H':
             stop_date_ajusted = pd.to_datetime(stop_date) + pd.Timedelta(hours=23)
-            dates_ranges = pd.date_range(start=start_date, end=stop_date_ajusted, freq='H').strftime('%Y-%m-%d %H:%M:%S').tolist()
+            dates_ranges = pd.date_range(start=start_date, end=stop_date_ajusted, freq='h').strftime('%Y-%m-%d %H:%M:%S').tolist()
         else:
             dates_ranges = pd.date_range(start=start_date, end=stop_date, freq='D').strftime('%Y-%m-%d').tolist()
 

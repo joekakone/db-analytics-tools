@@ -8,7 +8,7 @@ import pandas as pd
 import numpy as np
 
 
-def pick_sample(dataframe, sample_size, bins=5, ignore=[], verbose=0):
+def pick_sample(dataframe, sample_size, bins=5, ignore=None, verbose=0):
     """
     Sample a dataframe using stratified sampling based on categorical features 
     and discretized numerical features.
@@ -16,10 +16,15 @@ def pick_sample(dataframe, sample_size, bins=5, ignore=[], verbose=0):
     :param dataframe: pandas.DataFrame : The source dataframe to sample from.
     :param sample_size: float : The fraction of the population to return (0 to 1).
     :param bins: int, optional : Number of quantiles to use for numerical discretization, default 5.
-    :param ignore: list, optional : Columns to exclude from the stratification logic, default [].
+    :param ignore: list, optional : Columns to exclude from the stratification logic, default None (no column).
     :param verbose: int, optional : If 1, displays comparison statistics between population and sample.
     :return: pd.DataFrame : The representative sample.
+    :raises ValueError: If sample_size is not in ]0, 1].
     """
+    if not 0 < sample_size <= 1:
+        raise ValueError(f"sample_size must be a fraction in ]0, 1], got {sample_size!r}")
+    ignore = list(ignore) if ignore is not None else []
+
     df = dataframe.copy()
     n_reps = 100
 
@@ -38,9 +43,12 @@ def pick_sample(dataframe, sample_size, bins=5, ignore=[], verbose=0):
     # 2. Discretize numerical variables for stratification
     # We use quintiles (or custom bins) to ensure numerical representation
     stratify_cols = list(cols_categorical)
+    temp_cols = []  # Discretization columns created here (and only these) are removed at the end
 
     for col in cols_numeric:
-        strat_col_name = f"{col}_bins"
+        # Reserved name, so that user columns (e.g. "amount_bins") are never overwritten or dropped
+        strat_col_name = f"__pick_sample_bins__{col}"
+        temp_cols.append(strat_col_name)
         try:
             # Create categorical bins based on quantiles
             df[strat_col_name] = pd.qcut(df[col], q=bins, labels=False, duplicates='drop')
@@ -52,13 +60,16 @@ def pick_sample(dataframe, sample_size, bins=5, ignore=[], verbose=0):
 
     # 3. Perform stratified sampling
     # Grouping by all stratification columns ensures proportional representation
-    sampled_df = df.groupby(stratify_cols, group_keys=False).apply(
-        lambda x: x.sample(frac=sample_size, random_state=42) if not x.empty else x,
-        # include_groups=False
-    )
+    # GroupBy.sample keeps every column, grouping columns included (groupby().apply()
+    # drops them since pandas 3.0, which silently removed columns from the sample).
+    # dropna=False: rows with missing values in a stratification column form their own
+    # stratum instead of being silently excluded from the sample.
+    if stratify_cols:
+        sampled_df = df.groupby(stratify_cols, group_keys=False, dropna=False).sample(frac=sample_size, random_state=42)
+    else:  # Every column is ignored: fall back to simple random sampling
+        sampled_df = df.sample(frac=sample_size, random_state=42)
 
     # 4. Cleanup: remove temporary discretization columns
-    temp_cols = [c for c in sampled_df.columns if c.endswith('_bins')]
     sampled_df = sampled_df.drop(columns=temp_cols)
     df_clean = df.drop(columns=temp_cols)
     
