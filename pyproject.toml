@@ -56,3 +56,12 @@ version = { attr = "db_analytics_tools.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["db_analytics_tools*"]
+
+# Test coverage (pip install pytest-cov, then: python -m pytest --cov)
+[tool.coverage.run]
+source = ["db_analytics_tools"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+exclude_also = ['if __name__ == "__main__":']
