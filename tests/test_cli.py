@@ -154,3 +154,9 @@ def test_trust_server_certificate_option(monkeypatch, etl_mocks, extra, expected
     run_cli(monkeypatch, *BASE_ARGS, *extra)
 
     assert client_cls.call_args.kwargs["trust_server_certificate"] is expected
+
+
+def test_weekly_offsets_are_whole_weeks():
+    import datetime
+
+    assert cli.compute_dates("w", 3, 1, today=datetime.date(2026, 1, 22)) == ("2026-01-01", "2026-01-15")
