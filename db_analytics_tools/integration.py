@@ -78,7 +78,7 @@ class ETL:
         assert (a and not b) or (not a and b)
         
         if dates:
-            dates_ranges = dates
+            dates_ranges = list(dates)  # Sort a copy: the caller's list stays as it was
             # Reverse
             if reverse:  # Recent to Old
                 dates_ranges.sort(reverse=True)

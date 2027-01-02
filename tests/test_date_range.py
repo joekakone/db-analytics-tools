@@ -84,3 +84,10 @@ def test_empty_range_is_a_clear_error(start, stop, freq):
     # It used to fail with "IndexError: list index out of range"
     with pytest.raises(ValueError, match="No date to run"):
         ETL.generate_date_range(start, stop, freq)
+
+
+def test_reverse_does_not_reorder_the_callers_list():
+    dates = ["2026-01-01", "2026-01-03", "2026-01-02"]
+
+    assert ETL.generate_date_range(None, None, None, dates=dates, reverse=True) == ["2026-01-03", "2026-01-02", "2026-01-01"]
+    assert dates == ["2026-01-01", "2026-01-03", "2026-01-02"]
