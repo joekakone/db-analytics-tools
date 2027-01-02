@@ -128,10 +128,6 @@ jobs:
           sudo apt-get update
           sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
         fi
-        # unixODBC connection pooling hands out the sessions killed by the cancel_* tests
-        # to the following tests: turn it off
-        sudo sed -i -E 's/^[[:space:]]*Pooling[[:space:]]*=.*/Pooling=No/I' /etc/odbcinst.ini
-        cat /etc/odbcinst.ini
 
     - name: Install package and tools
       run: |
