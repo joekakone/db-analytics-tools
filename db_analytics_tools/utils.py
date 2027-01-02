@@ -1236,7 +1236,7 @@ def get_config(path):
     :param path: Path config file path
     :return: dict
     """
-    with open(path, "r") as f:
+    with open(path, "r", encoding="utf-8") as f:  # Not the locale encoding (cp1252 on Windows)
         config = json.load(f)
 
     return config
