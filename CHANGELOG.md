@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.6] - 2027-01-02
+
+Bug fixes only; no change of behaviour is needed to upgrade from 0.2.5.
+
+### Fixed
+- `ETL.run(dates=[...])` no longer fails on PostgreSQL and Greenplum when no frequency is given; a date with a time runs as an hourly job.
+- An empty date range (start after stop, or a monthly range without a first day of the month) raises a `ValueError` that says so, instead of an `IndexError`.
+- `ETL.run(dates=..., reverse=True)` no longer sorts the caller's list in place.
+- `pick_sample()` no longer fails when a numeric stratification column has missing values, is constant or uses the nullable `Int64` type.
+- `bulk_insert_dataframe()` with `stratify` on an empty source runs the destination query and returns, instead of emptying the destination and failing.
+- `bulk_insert_dataframe()` writes missing values as `NULL` with pandas 2.x, instead of the text `None` or `nan`.
+- `get_config()` reads the configuration file as UTF-8 on every platform (accents were misread on Windows).
+- In the web UI, renaming a table, moving it to another schema and truncating it work on SQL Server; a new name that contains a schema is refused.
+
+### Changed
+- CI measures test coverage and fails below 90%; the integration job reports its coverage too.
+
 ## [0.2.5] - 2027-01-01
 
 This release contains breaking changes: read the "Upgrading" section first.

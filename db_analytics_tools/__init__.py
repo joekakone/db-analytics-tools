@@ -8,6 +8,6 @@
 from .utils import Client
 
 # Single source of truth for the package version: bump it here only.
-__version__ = "0.2.5"
+__version__ = "0.2.6"
 
 __all__ = ["Client", "__version__"]
