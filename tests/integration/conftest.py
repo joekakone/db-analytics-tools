@@ -21,6 +21,16 @@ import uuid
 
 import pytest
 
+try:
+    import pyodbc
+except ImportError:  # SQL Server extra not installed: its tests are skipped
+    pyodbc = None
+else:
+    # pyodbc turns on ODBC connection pooling: unixODBC then gives the sessions killed by the
+    # cancel_* tests to the following tests, which fail with "connection reset" (TCP 10054).
+    # It must be set before the first connection.
+    pyodbc.pooling = False
+
 import db_analytics_tools as db
 
 ENGINES = {
