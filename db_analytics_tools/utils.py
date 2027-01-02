@@ -249,20 +249,22 @@ class Client:
 
         Also creates the SQLAlchemy engine used for chunked reads (`self._sa_engine`); each chunked
         read takes a connection from it. They are separate from `self.conn`, which is the DBAPI
-        connection used by execute(), grant() and revoke().
+        connection used by execute(), grant() and revoke(). Pooled connections are checked before
+        use (`pool_pre_ping`): the ones killed meanwhile, e.g. by cancel_all_queries(), are replaced.
         """
         password = urllib.parse.quote(self.password)
         
         if self.engine in ("postgres", "greenplum"):
             self.uri = f"postgresql+psycopg2://{self.username}:{password}@{self.host}:{self.port}/{self.database}"
             
-            self._sa_engine = create_engine(self.uri)
+            self._sa_engine = create_engine(self.uri, pool_pre_ping=True)
 
         elif self.engine == "mssql":
             uri = f"mssql+pyodbc://{self.username}:{password}@{self.host}:{self.port}/{self.database}"
 
             engine = create_engine(
                 uri,
+                pool_pre_ping=True,
                 connect_args={
                     "driver": f"{{{self.driver}}}",
                     **({"TrustServerCertificate": "yes"} if self.trust_server_certificate else {}),

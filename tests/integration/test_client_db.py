@@ -136,6 +136,20 @@ def test_cancel_all_queries_terminates_the_other_sessions(make_client):
     client.execute("SELECT 1")
 
 
+def test_client_recovers_after_cancel_all_queries(make_client):
+    """
+    "Terminate all sessions" (cancel_all_queries) also kills the idle connections that the other
+    clients keep in their pools: their next statements and queries must still work.
+    """
+    client = make_client()
+    other = make_client(keep_connection=True)
+    for _ in range(2):
+        assert client.read_sql("SELECT 1 AS n")["n"].tolist() == [1]
+        assert next(iter(client.read_sql("SELECT 1 AS n", chunksize=1)))["n"].tolist() == [1]
+        client.execute("SELECT 1")
+        other.cancel_all_queries()
+
+
 def test_execute_with_autocommit(make_client, engine):
     client = make_client(keep_connection=True)
     statement = "VACUUM" if engine == "postgres" else "DBCC FREEPROCCACHE"  # refused inside a transaction (VACUUM)
