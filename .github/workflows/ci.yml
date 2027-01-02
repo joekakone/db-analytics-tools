@@ -37,7 +37,7 @@ jobs:
     - name: Install package and tools
       run: |
         python -m pip install --upgrade pip
-        pip install build twine pytest
+        pip install build twine pytest pytest-cov
         # Every extra but airflow: the tests do not need Apache Airflow
         pip install ".[postgres,mssql,ui,ml]" "pandas==${{ matrix.pandas }}"
         python -c "import pandas; print('pandas', pandas.__version__)"
@@ -47,7 +47,8 @@ jobs:
 
     - name: Run tests
       if: hashFiles('tests/**/*.py') != ''
-      run: python -m pytest -v
+      # Fails if the unit tests cover less than 90% of the package (see [tool.coverage] in pyproject.toml)
+      run: python -m pytest -v --cov --cov-report=term-missing:skip-covered --cov-fail-under=90
 
     - name: Build distributions
       run: python -m build
@@ -135,7 +136,7 @@ jobs:
     - name: Install package and tools
       run: |
         python -m pip install --upgrade pip
-        pip install pytest ".[postgres,mssql,ui,ml]"
+        pip install pytest pytest-cov ".[postgres,mssql,ui,ml]"
 
     - name: Wait for SQL Server
       run: |
@@ -171,4 +172,4 @@ jobs:
         DBAT_TEST_MSSQL_USER: sa
         DBAT_TEST_MSSQL_PASSWORD: ${{ env.DB_PASSWORD_CI }}
         DBAT_TEST_MSSQL_TRUST_CERT: "yes"
-      run: python -m pytest -v -rs tests/integration
+      run: python -m pytest -v -rs tests/integration --cov --cov-report=term-missing:skip-covered
