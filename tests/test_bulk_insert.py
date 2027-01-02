@@ -142,3 +142,33 @@ def test_csv_load_of_an_empty_stratified_source(tmp_path):
 
     assert destination.runs == ["DELETE FROM dbo.sales WHERE day = cast('2026-01-15' as DATE);"]
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("na_rep, expected", [("", b"id;name;amount\r\n1;a;1.5\r\n2;;\r\n"),
+                                              ("NULL", b"id;name;amount\r\n1;a;1.5\r\n2;NULL;NULL\r\n")])
+def test_csv_load_writes_missing_values_as_na_rep(tmp_path, na_rep, expected):
+    # With pandas 2, missing values were written as the text "None" and "nan" whatever na_rep was
+    from db_analytics_tools.airflow_api import bulk_insert_dataframe
+
+    table = {"src_table": "src.sales", "dest_table": "dbo.sales", "format_file": "sales.fmt", "operation": "replace"}
+    source = FramesHook(pd.DataFrame({"id": [1, 2], "name": ["a", None], "amount": [1.5, None]}))
+    destination = CsvDestinationHook(tmp_path)
+
+    bulk_insert_dataframe(table, "2026-01-15", source, destination, str(tmp_path), str(tmp_path), na_rep=na_rep)
+
+    assert destination.files == [expected]
+
+
+def test_stratified_csv_load_writes_missing_values_as_na_rep(tmp_path):
+    from db_analytics_tools.airflow_api import bulk_insert_dataframe
+
+    table = {"src_table": "src.sales", "dest_table": "dbo.sales", "format_file": "sales.fmt",
+             "operation": "replace", "stratify": "region"}
+    source = FramesHook(pd.DataFrame({"region": ["north", "south"]}),
+                        pd.DataFrame({"region": ["north"], "amount": [None]}),
+                        pd.DataFrame({"region": ["south"], "amount": [2.0]}))
+    destination = CsvDestinationHook(tmp_path)
+
+    bulk_insert_dataframe(table, "2026-01-15", source, destination, str(tmp_path), str(tmp_path), na_rep="NULL")
+
+    assert destination.files == [b"region;amount\r\nnorth;NULL\r\nsouth;2.0\r\n"]

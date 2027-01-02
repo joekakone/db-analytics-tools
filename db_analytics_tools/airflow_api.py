@@ -544,6 +544,15 @@ def _stratum_filter(column, value):
     return f"{column} = '" + str(value).replace("'", "''") + "'"
 
 
+def _as_text(df, na_rep):
+    """
+    Return the dataframe as text for a CSV file read by BULK INSERT, with missing values written as `na_rep`.
+
+    astype(str) alone turns them into the text "None" or "nan" with pandas 2, so to_csv(na_rep=...) never applied.
+    """
+    return df.astype(str).mask(df.isna(), na_rep)
+
+
 def bulk_insert_dataframe(table, rundt, source_connection_id, destination_connection_id, mount_base_dir, win_base_dir, na_rep="", rollback_days=0):
     """
     Bulk insert data from source to destination database table using a temporary CSV file.
@@ -601,16 +610,16 @@ def bulk_insert_dataframe(table, rundt, source_connection_id, destination_connec
             # Export data to CSV
             print("Export data to CSV")
             if i == 0:
-                df.astype(str).to_csv(temp_filename, index=False, header=True, sep=";", lineterminator="\r\n", encoding="utf-8", na_rep=na_rep)
+                _as_text(df, na_rep).to_csv(temp_filename, index=False, header=True, sep=";", lineterminator="\r\n", encoding="utf-8", na_rep=na_rep)
             else:
-                df.astype(str).to_csv(temp_filename, index=False, header=False, sep=";", lineterminator="\r\n", encoding="utf-8", mode="a", na_rep=na_rep)
+                _as_text(df, na_rep).to_csv(temp_filename, index=False, header=False, sep=";", lineterminator="\r\n", encoding="utf-8", mode="a", na_rep=na_rep)
     else:
         # Read data
         df = source_connection_id.get_pandas_df(src_query)
 
         # Export data to CSV
         print("Export data to CSV")
-        df.astype(str).to_csv(temp_filename, index=False, header=True, sep=";", lineterminator='\r\n', encoding="utf-8", na_rep=na_rep)
+        _as_text(df, na_rep).to_csv(temp_filename, index=False, header=True, sep=";", lineterminator='\r\n', encoding="utf-8", na_rep=na_rep)
     
     # Delete existing data
     print("Delete existing data")
