@@ -90,6 +90,19 @@ def test_sql_server_drivers_are_tried_in_order(fake_pyodbc, capsys):
     assert "Successfully connected using driver: ODBC Driver 18 for SQL Server" in capsys.readouterr().out
 
 
+def test_odbc_pooling_is_off_before_connecting(fake_pyodbc):
+    """SQLAlchemy pools the connections: ODBC pooling would hand out sessions killed meanwhile."""
+    fake_pyodbc.installed = ["ODBC Driver 18 for SQL Server"]
+    fake_pyodbc.pooling = True
+    seen = []
+    connect = fake_pyodbc.connect
+    fake_pyodbc.connect = lambda connection_string: (seen.append(fake_pyodbc.pooling), connect(connection_string))[1]
+
+    mssql_client().connect()
+
+    assert seen == [False]
+
+
 def test_no_sql_server_driver(fake_pyodbc):
     fake_pyodbc.installed = ["SQL Server", "PostgreSQL Unicode"]
 
