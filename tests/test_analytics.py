@@ -72,3 +72,75 @@ def test_default_ignore_is_not_shared_between_calls():
 def test_invalid_sample_size_is_rejected(sample_size):
     with pytest.raises(ValueError, match="sample_size"):
         pick_sample(make_population(), sample_size=sample_size)
+
+
+def test_sample_is_reproducible():
+    population = make_population()
+
+    assert pick_sample(population, 0.3).equals(pick_sample(population, 0.3))
+
+
+def test_full_sample_returns_the_whole_population():
+    population = make_population()
+
+    sample = pick_sample(population, sample_size=1)
+
+    assert sample.sort_index().equals(population)
+
+
+def test_population_is_not_modified():
+    population = make_population()
+    before = population.copy()
+
+    pick_sample(population, sample_size=0.5)
+
+    assert population.equals(before)
+
+
+def test_fewer_bins_give_fewer_numeric_strata():
+    population = pd.DataFrame({"amount": range(100)})
+
+    # 2 bins of 50 rows: 10% of each
+    assert len(pick_sample(population, 0.1, bins=2)) == 10
+
+
+def test_ignored_columns_are_not_used_as_strata():
+    # One stratum per distinct id would keep 0 row of each with 10%: ignoring it samples the whole table
+    population = pd.DataFrame({"id": [f"id-{i}" for i in range(100)], "amount": range(100)})
+
+    assert len(pick_sample(population, 0.1, ignore=["id"])) == 10
+
+
+def test_verbose_prints_the_population_and_sample_distributions(capsys):
+    population = make_population()
+
+    pick_sample(population, sample_size=0.5, verbose=1)
+
+    out = capsys.readouterr().out
+    assert "SAMPLING PROCESS START" in out
+    assert "Quantitative Columns (Stratified): ['amount']" in out
+    assert "Qualitative Columns (Stratified): ['region', 'channel']" in out
+    assert "Feature: region" in out and "Feature: channel" in out
+    assert "NUMERICAL VARIABLES COMPARISON" in out
+    assert "Population size: 200" in out
+    assert "Sample size:     100" in out
+
+
+def test_quiet_by_default(capsys):
+    pick_sample(make_population(), sample_size=0.5)
+
+    assert capsys.readouterr().out == ""
+
+
+def test_raw_values_are_used_when_quantiles_cannot_be_computed(monkeypatch):
+    import db_analytics_tools.analytics as analytics
+
+    def failing_qcut(*args, **kwargs):
+        raise ValueError("Bin edges must be unique")
+
+    monkeypatch.setattr(analytics.pd, "qcut", failing_qcut)
+    population = pd.DataFrame({"level": [1, 2] * 50})
+
+    sample = pick_sample(population, sample_size=0.5)
+
+    assert sample["level"].value_counts().to_dict() == {1: 25, 2: 25}
