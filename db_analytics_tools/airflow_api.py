@@ -577,11 +577,21 @@ def bulk_insert_dataframe(table, rundt, source_connection_id, destination_connec
     # Get data
     print("Get data")
     print("Source query:", src_query)
+    temp_filename = os.path.join(mount_base_dir, "tmp_" + table['dest_table'].split(".")[-1] + ".txt")
+    windows_temp_filename = os.path.join(win_base_dir, os.path.split(temp_filename)[-1])
     if table.get('stratify'):
         # Read data
         uniques_sql = f"select distinct {table['stratify']} from ({src_query}) foo;"
         uniques = source_connection_id.get_pandas_df(uniques_sql)
         uniques = uniques[table['stratify']].tolist()
+
+        if not uniques:
+            # Empty source: clear the period, as an unstratified load of no rows does, and stop
+            # (no file was written for BULK INSERT to read)
+            print("No data to load")
+            print("Delete existing data")
+            destination_connection_id.run(dest_query)
+            return
 
         for i, v in enumerate(uniques):
             src_query_sub = f"select * from ({src_query}) foo where {_stratum_filter(table['stratify'], v)}"
@@ -590,8 +600,6 @@ def bulk_insert_dataframe(table, rundt, source_connection_id, destination_connec
 
             # Export data to CSV
             print("Export data to CSV")
-            temp_filename = os.path.join(mount_base_dir, "tmp_" + table['dest_table'].split(".")[-1] + ".txt")
-            windows_temp_filename = os.path.join(win_base_dir, os.path.split(temp_filename)[-1])
             if i == 0:
                 df.astype(str).to_csv(temp_filename, index=False, header=True, sep=";", lineterminator="\r\n", encoding="utf-8", na_rep=na_rep)
             else:
@@ -602,8 +610,6 @@ def bulk_insert_dataframe(table, rundt, source_connection_id, destination_connec
 
         # Export data to CSV
         print("Export data to CSV")
-        temp_filename = os.path.join(mount_base_dir, "tmp_" + table['dest_table'].split(".")[-1] + ".txt")
-        windows_temp_filename = os.path.join(win_base_dir, os.path.split(temp_filename)[-1])
         df.astype(str).to_csv(temp_filename, index=False, header=True, sep=";", lineterminator='\r\n', encoding="utf-8", na_rep=na_rep)
     
     # Delete existing data
