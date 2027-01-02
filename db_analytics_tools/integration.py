@@ -78,7 +78,7 @@ class ETL:
         assert (a and not b) or (not a and b)
         
         if dates:
-            dates_ranges = dates
+            dates_ranges = list(dates)  # Sort a copy: the caller's list stays as it was
             # Reverse
             if reverse:  # Recent to Old
                 dates_ranges.sort(reverse=True)
@@ -121,6 +121,10 @@ class ETL:
             # Keep only dates that represent the first day of each week (every 7 days)
             dates_ranges = [date for i, date in enumerate(dates_ranges) if i % 7 == 0]
 
+        if not dates_ranges:
+            raise ValueError(f"No date to run from {start_date} to {stop_date} with frequency '{freq}': "
+                             "check that the start date is not after the stop date")
+
         # Reverse
         if reverse:  # Recent to Old
             dates_ranges.sort(reverse=True)
@@ -159,7 +163,7 @@ class ETL:
         :param mode: The mode of execution, either "function" or "procedure".
         :param function: The name of the function or procedure to execute.
         :param date: The date to use in the query.
-        :param freq: The frequency of the dates ('H' for hourly, 'D' for daily).
+        :param freq: The frequency of the dates ('H' for hourly, 'D' for daily), or None for a list of dates.
         :return: A string representing the SQL query to execute.
         """
         mapping = {
@@ -181,7 +185,9 @@ class ETL:
             command_ = mapping[self.client.engine][mode]
             
             if self.client.engine in ("postgres", "greenplum"):
-                date_ = f"'{date}'::timestamp" if freq.upper() == 'H' else f"'{date}'::date"
+                # With a list of dates there is no frequency: a date with a time of day is a timestamp
+                hourly = freq.upper() == 'H' if freq else not ETL._is_date_only(date)
+                date_ = f"'{date}'::timestamp" if hourly else f"'{date}'::date"
                 query_template = f"{command_} {function}({date_});"
                 
             elif self.client.engine == "mssql":

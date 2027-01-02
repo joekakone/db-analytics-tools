@@ -1,6 +1,8 @@
 """
 Tests for ETL.generate_date_range (pure date logic: no database needed).
 """
+import pytest
+
 from db_analytics_tools.integration import ETL
 
 
@@ -41,3 +43,51 @@ def test_hourly_range_accepts_date_objects():
     dates = ETL.generate_date_range(datetime.date(2026, 1, 1), datetime.date(2026, 1, 1), "h")
 
     assert len(dates) == 24
+
+
+def _recording_etl(engine="postgres"):
+    from db_analytics_tools.utils import Client
+
+    client = Client.__new__(Client)  # skip __init__: no real connection
+    client.engine = engine
+    client.queries = []
+    client.execute = client.queries.append
+    return ETL(client), client
+
+
+def test_run_with_a_list_of_dates_on_postgres():
+    # With dates=[...] there is no frequency: the query used to fail on freq.upper()
+    etl, client = _recording_etl()
+
+    etl.run("dwh.load_sales", dates=["2026-01-01", "2026-01-02 08:00:00"])
+
+    assert client.queries == [
+        "select dwh.load_sales('2026-01-01'::date);",
+        "select dwh.load_sales('2026-01-02 08:00:00'::timestamp);",
+    ]
+
+
+def test_run_multiple_with_a_list_of_dates_on_postgres():
+    etl, client = _recording_etl("greenplum")
+
+    etl.run_multiple(["dwh.a", "dwh.b"], dates=["2026-01-01"], mode="procedure")
+
+    assert client.queries == ["call dwh.a('2026-01-01'::date);", "call dwh.b('2026-01-01'::date);"]
+
+
+@pytest.mark.parametrize("start, stop, freq", [
+    ("2026-02-02", "2026-01-01", "d"),   # start after stop
+    ("2026-01-15", "2026-01-20", "m"),   # no first day of a month in the range
+    ("2026-01-02 10:00:00", "2026-01-02 08:00:00", "h"),
+])
+def test_empty_range_is_a_clear_error(start, stop, freq):
+    # It used to fail with "IndexError: list index out of range"
+    with pytest.raises(ValueError, match="No date to run"):
+        ETL.generate_date_range(start, stop, freq)
+
+
+def test_reverse_does_not_reorder_the_callers_list():
+    dates = ["2026-01-01", "2026-01-03", "2026-01-02"]
+
+    assert ETL.generate_date_range(None, None, None, dates=dates, reverse=True) == ["2026-01-03", "2026-01-02", "2026-01-01"]
+    assert dates == ["2026-01-01", "2026-01-03", "2026-01-02"]
