@@ -144,3 +144,18 @@ def test_raw_values_are_used_when_quantiles_cannot_be_computed(monkeypatch):
     sample = pick_sample(population, sample_size=0.5)
 
     assert sample["level"].value_counts().to_dict() == {1: 25, 2: 25}
+
+
+@pytest.mark.parametrize("amount", [
+    [1.0, None] * 50,               # missing numbers
+    [5] * 100,                      # constant column: qcut gives NaN for every row
+    pd.array([1, pd.NA] * 50, dtype="Int64"),
+])
+def test_numeric_columns_with_missing_or_constant_values(amount):
+    # It used to fail with KeyError: ('north', nan)
+    population = pd.DataFrame({"region": ["north", "south"] * 50, "amount": amount})
+
+    sample = pick_sample(population, sample_size=0.5)
+
+    assert len(sample) == 50
+    assert sample["amount"].isna().sum() == pd.Series(amount).isna().sum() // 2
