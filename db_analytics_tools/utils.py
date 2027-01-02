@@ -143,7 +143,12 @@ class Client:
             note = 'Connection established successfully !'
         elif self.engine == "mssql":
             import pyodbc
-            
+
+            # pyodbc turns on ODBC connection pooling, and unixODBC then hands out sessions killed
+            # meanwhile (e.g. by cancel_all_queries()). SQLAlchemy already pools the connections:
+            # turn it off, as SQLAlchemy recommends. It only applies before the first connection.
+            pyodbc.pooling = False
+
             # Detect available ODBC drivers for SQL Server
             drivers = [d for d in pyodbc.drivers() if "ODBC Driver" in d and "SQL Server" in d]
             if not drivers:
