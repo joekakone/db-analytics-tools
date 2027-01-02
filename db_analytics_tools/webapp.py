@@ -35,6 +35,7 @@ import db_analytics_tools.integration as dbi
 from db_analytics_tools.airflow_api import AirflowRESTAPI
 from db_analytics_tools.scheduler import CronManager, validate_db_cli_command
 from db_analytics_tools.mail import MailSender
+from db_analytics_tools.utils import quote_ident
 
 #####################################################################################################################################
 # Logging Configuration
@@ -421,6 +422,40 @@ class DBAnalyticsUI:
         """
         confirmed = st.checkbox(confirmation, key=f"{key}__confirm")
         return st.button(label, type="primary", width='stretch', disabled=not confirmed, key=key)
+
+    #################################################################################################################################
+    # Table actions: the SQL differs between PostgreSQL/Greenplum and SQL Server
+    #################################################################################################################################
+    @staticmethod
+    def rename_table_sql(engine, table, new_name):
+        """
+        Statement renaming `table` (schema-qualified, as listed by get_tables) to `new_name`, in the same schema.
+
+        :raises ValueError: If the new name is empty or has a schema.
+        """
+        new_name = str(new_name).strip()
+        if not new_name or "." in new_name:
+            raise ValueError("Enter the new table name without schema, e.g. orders_2026.")
+        if engine == "mssql":
+            # SQL Server has no ALTER TABLE ... RENAME: sp_rename takes the new name without schema
+            return "EXEC sp_rename N'{}', N'{}';".format(table.replace("'", "''"), new_name.replace("'", "''"))
+        return f"ALTER TABLE {table} RENAME TO {quote_ident(new_name, engine)};"
+
+    @staticmethod
+    def move_table_sql(engine, table, schema):
+        """
+        Statement moving `table` to another schema.
+        """
+        if engine == "mssql":
+            return f"ALTER SCHEMA {quote_ident(schema, engine)} TRANSFER {table};"
+        return f"ALTER TABLE {table} SET SCHEMA {quote_ident(schema, engine)};"
+
+    @staticmethod
+    def truncate_table_sql(table):
+        """
+        Statement deleting every row of `table` (SQL Server needs the TABLE keyword).
+        """
+        return f"TRUNCATE TABLE {table};"
     #################################################################################################################################
 
 
@@ -1428,7 +1463,7 @@ class DBAnalyticsUI:
                     new_name = st.text_input("Rename Table", placeholder="Enter new name")
                     if st.form_submit_button("📝 Rename", width='stretch'):
                         logger.warning("Renaming table '%s' to '%s'", selected_table, new_name)
-                        client.execute(f"ALTER TABLE {selected_table} RENAME TO {new_name}")
+                        client.execute(self.rename_table_sql(client.engine, selected_table, new_name))
                         logger.info("Table '%s' renamed successfully to '%s'", selected_table, new_name)
                         st.session_state.db_metadatas = None
                         st.session_state.table_preview_df = None
@@ -1443,7 +1478,7 @@ class DBAnalyticsUI:
                     new_schema = st.selectbox("Select the schema", tables['schemaname'].unique())
                     if st.form_submit_button("📝 Change Schema", width='stretch'):
                         logger.warning("Moving table '%s' to schema '%s'", selected_table, new_schema)
-                        client.execute(f"ALTER TABLE {selected_table} SET SCHEMA {new_schema}")
+                        client.execute(self.move_table_sql(client.engine, selected_table, new_schema))
                         logger.info("Table '%s' moved successfully to schema '%s'", selected_table, new_schema)
                         st.session_state.db_metadatas = None
                         st.session_state.table_preview_df = None
@@ -1457,7 +1492,7 @@ class DBAnalyticsUI:
                 st.markdown('<div style="margin-bottom: 0.15rem;"><span style="font-size: 14px; margin-bottom: 0rem;">⚠️ Use with caution !</span></div>', unsafe_allow_html=True)
                 if self.confirmed_button("🗑️ Truncate Table", f"Delete all rows of {selected_table}", key=f"truncate_table__{selected_table}"):
                     logger.warning("Truncating table '%s'", selected_table)
-                    client.execute(f"TRUNCATE {selected_table}")
+                    client.execute(self.truncate_table_sql(selected_table))
                     logger.info("Table '%s' truncated successfully", selected_table)
                     st.session_state.db_metadatas = None
                     st.session_state.table_preview_df = None

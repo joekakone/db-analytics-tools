@@ -539,7 +539,7 @@ def test_rename_table():
     widget(app.button, "📝 Rename").click().run()
 
     assert_ok(app)
-    assert client.executed == ["ALTER TABLE sales.orders RENAME TO orders_2026"]
+    assert client.executed == ["ALTER TABLE sales.orders RENAME TO orders_2026;"]
 
 
 def test_change_schema():
@@ -549,11 +549,11 @@ def test_change_schema():
 
     widget(app.button, "📝 Change Schema").click().run()
 
-    assert client.executed == ["ALTER TABLE sales.orders SET SCHEMA hr"]
+    assert client.executed == ["ALTER TABLE sales.orders SET SCHEMA hr;"]
 
 
 @pytest.mark.parametrize("confirmation, label, expected", [
-    ("Delete all rows of sales.orders", "🗑️ Truncate Table", "TRUNCATE sales.orders"),
+    ("Delete all rows of sales.orders", "🗑️ Truncate Table", "TRUNCATE TABLE sales.orders;"),
     ("Drop table sales.orders", "🗑️ Remove Table", "DROP TABLE sales.orders"),
 ])
 def test_destructive_table_actions_need_a_confirmation(confirmation, label, expected):
@@ -777,3 +777,31 @@ def test_no_mail_without_mail_settings(caplog):
 
     assert ui.mail_sender is None
     assert "Email support is not configured" in caplog.text
+
+
+def test_table_actions_on_sql_server():
+    app, client = start_db(FakeClient("mssql"))
+    app = select_table(app, "sales.orders")
+    widget(app.text_input, "Rename Table").input("orders_2026")
+    widget(app.button, "📝 Rename").click().run()
+    widget(app.selectbox, "Select the schema").set_value("hr")
+    widget(app.button, "📝 Change Schema").click().run()
+    widget(app.checkbox, "Delete all rows of sales.orders").check().run()
+    widget(app.button, "🗑️ Truncate Table").click().run()
+
+    assert_ok(app)
+    assert client.executed == [
+        "EXEC sp_rename N'sales.orders', N'orders_2026';",
+        "ALTER SCHEMA hr TRANSFER sales.orders;",
+        "TRUNCATE TABLE sales.orders;",
+    ]
+
+
+def test_rename_needs_a_name_without_schema():
+    app, client = start_db()
+    widget(app.text_input, "Rename Table").input("archive.orders")
+
+    widget(app.button, "📝 Rename").click().run()
+
+    assert client.executed == []
+    assert any("without schema" in text for text in texts(app.error))
