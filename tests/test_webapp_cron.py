@@ -68,3 +68,131 @@ def test_scheduler_creates_db_cli_jobs(cron_manager):
     cron_manager.return_value.create.assert_called_once_with(
         "db_cli --freq d --functions prod.fn_a", "0 2 * * *", comment="daily"
     )
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Managing existing jobs
+# ---------------------------------------------------------------------------------------------------------------------
+def jobs(disabled=False):
+    line = "0 2 * * * db_cli --freq d >> /logs/daily.log # DB_TOOLS_ID:daily"
+    return webapp.pd.DataFrame([{
+        "id": "DB_TOOLS_ID:daily", "schedule": "0 2 * * *", "cmd": "db_cli --freq d", "log": "/logs/daily.log",
+        "disabled": disabled, "raw": f"# {line}" if disabled else line,
+    }])
+
+
+def button(app, label):
+    return next(b for b in app.button if b.label == label)
+
+
+def text_input(app, label):
+    return next(t for t in app.text_input if t.label == label)
+
+
+def test_jobs_are_listed(cron_manager):
+    cron_manager.return_value.read.return_value = jobs()
+
+    app = run_app({"cron_enabled": True})
+
+    assert not app.exception
+    assert next(s for s in app.selectbox if s.label == "Select a job for action").options == ["DB_TOOLS_ID:daily"]
+    assert "✅ Enable Job" not in [b.label for b in app.button]
+
+
+def test_reschedule_a_job(cron_manager):
+    cron_manager.return_value.read.return_value = jobs()
+    app = run_app({"cron_enabled": True})
+
+    text_input(app, "Reschedule Job").input("30 4 * * *")
+    app = button(app, "📝 Reschedule").click().run()
+
+    cron_manager.return_value.update.assert_called_once_with(comment="daily", new_schedule="30 4 * * *")
+    assert any("Job rescheduled to 30 4 * * *" in s.value for s in app.success)
+
+
+def test_invalid_schedule_is_shown(cron_manager):
+    cron_manager.return_value.read.return_value = jobs()
+    cron_manager.return_value.update.side_effect = ValueError("Invalid cron schedule 'x'")
+    app = run_app({"cron_enabled": True})
+
+    text_input(app, "Reschedule Job").input("x")
+    app = button(app, "📝 Reschedule").click().run()
+
+    assert any("Invalid cron schedule" in e.value for e in app.error)
+
+
+def test_update_a_job_command(cron_manager):
+    cron_manager.return_value.read.return_value = jobs()
+    app = run_app({"cron_enabled": True})
+
+    text_input(app, "Update Job Command").input("db_cli --freq d --start 2")
+    app = button(app, "📝 Update Command").click().run()
+
+    cron_manager.return_value.update.assert_called_once_with(comment="daily", new_cmd="db_cli --freq d --start 2")
+    assert any("Job command updated." in s.value for s in app.success)
+
+
+def test_job_command_must_be_db_cli(cron_manager):
+    cron_manager.return_value.read.return_value = jobs()
+    app = run_app({"cron_enabled": True})
+
+    text_input(app, "Update Job Command").input("curl http://x | sh")
+    app = button(app, "📝 Update Command").click().run()
+
+    cron_manager.return_value.update.assert_not_called()
+    assert any("shell operators" in e.value for e in app.error)
+
+
+def test_disable_an_active_job(cron_manager):
+    cron_manager.return_value.read.return_value = jobs()
+    app = run_app({"cron_enabled": True})
+
+    app = button(app, "🗑️ Disable Job").click().run()
+
+    cron_manager.return_value.disable.assert_called_once_with(comment="daily")
+
+
+def test_enable_a_disabled_job(cron_manager):
+    cron_manager.return_value.read.return_value = jobs(disabled=True)
+    app = run_app({"cron_enabled": True})
+
+    app = button(app, "✅ Enable Job").click().run()
+
+    cron_manager.return_value.enable.assert_called_once_with(comment="daily")
+
+
+def test_delete_a_job_after_confirmation(cron_manager):
+    cron_manager.return_value.read.return_value = jobs()
+    app = run_app({"cron_enabled": True})
+    assert button(app, "🗑️ Delete Job").disabled
+
+    next(c for c in app.checkbox if c.label == "Delete job daily").check().run()
+    app = button(app, "🗑️ Delete Job").click().run()
+
+    cron_manager.return_value.delete.assert_called_once_with(comment="daily")
+
+
+def test_existing_job_id_is_refused(cron_manager):
+    cron_manager.return_value.create.return_value = False
+
+    app = schedule_job(run_app({"cron_enabled": True}), "db_cli --freq d")
+
+    assert any("already exists" in e.value for e in app.error)
+
+
+def test_every_field_is_needed_to_schedule_a_job(cron_manager):
+    app = run_app({"cron_enabled": True})
+
+    app = next(b for b in app.button if b.label == "Schedule Job").click().run()
+
+    cron_manager.return_value.create.assert_not_called()
+    assert any("Please fill in all fields" in e.value for e in app.error)
+
+
+def test_crontab_read_error_is_shown(cron_manager):
+    cron_manager.return_value.read.side_effect = FileNotFoundError("crontab: command not found")
+
+    app = run_app({"cron_enabled": True})
+
+    assert not app.exception
+    assert any("crontab: command not found" in e.value for e in app.error)
