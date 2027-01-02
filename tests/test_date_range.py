@@ -1,6 +1,8 @@
 """
 Tests for ETL.generate_date_range (pure date logic: no database needed).
 """
+import pytest
+
 from db_analytics_tools.integration import ETL
 
 
@@ -71,3 +73,14 @@ def test_run_multiple_with_a_list_of_dates_on_postgres():
     etl.run_multiple(["dwh.a", "dwh.b"], dates=["2026-01-01"], mode="procedure")
 
     assert client.queries == ["call dwh.a('2026-01-01'::date);", "call dwh.b('2026-01-01'::date);"]
+
+
+@pytest.mark.parametrize("start, stop, freq", [
+    ("2026-02-02", "2026-01-01", "d"),   # start after stop
+    ("2026-01-15", "2026-01-20", "m"),   # no first day of a month in the range
+    ("2026-01-02 10:00:00", "2026-01-02 08:00:00", "h"),
+])
+def test_empty_range_is_a_clear_error(start, stop, freq):
+    # It used to fail with "IndexError: list index out of range"
+    with pytest.raises(ValueError, match="No date to run"):
+        ETL.generate_date_range(start, stop, freq)

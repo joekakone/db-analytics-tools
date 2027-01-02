@@ -121,6 +121,10 @@ class ETL:
             # Keep only dates that represent the first day of each week (every 7 days)
             dates_ranges = [date for i, date in enumerate(dates_ranges) if i % 7 == 0]
 
+        if not dates_ranges:
+            raise ValueError(f"No date to run from {start_date} to {stop_date} with frequency '{freq}': "
+                             "check that the start date is not after the stop date")
+
         # Reverse
         if reverse:  # Recent to Old
             dates_ranges.sort(reverse=True)
