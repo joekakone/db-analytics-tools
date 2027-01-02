@@ -41,3 +41,33 @@ def test_hourly_range_accepts_date_objects():
     dates = ETL.generate_date_range(datetime.date(2026, 1, 1), datetime.date(2026, 1, 1), "h")
 
     assert len(dates) == 24
+
+
+def _recording_etl(engine="postgres"):
+    from db_analytics_tools.utils import Client
+
+    client = Client.__new__(Client)  # skip __init__: no real connection
+    client.engine = engine
+    client.queries = []
+    client.execute = client.queries.append
+    return ETL(client), client
+
+
+def test_run_with_a_list_of_dates_on_postgres():
+    # With dates=[...] there is no frequency: the query used to fail on freq.upper()
+    etl, client = _recording_etl()
+
+    etl.run("dwh.load_sales", dates=["2026-01-01", "2026-01-02 08:00:00"])
+
+    assert client.queries == [
+        "select dwh.load_sales('2026-01-01'::date);",
+        "select dwh.load_sales('2026-01-02 08:00:00'::timestamp);",
+    ]
+
+
+def test_run_multiple_with_a_list_of_dates_on_postgres():
+    etl, client = _recording_etl("greenplum")
+
+    etl.run_multiple(["dwh.a", "dwh.b"], dates=["2026-01-01"], mode="procedure")
+
+    assert client.queries == ["call dwh.a('2026-01-01'::date);", "call dwh.b('2026-01-01'::date);"]
