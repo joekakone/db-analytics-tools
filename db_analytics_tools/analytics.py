@@ -58,6 +58,10 @@ def pick_sample(dataframe, sample_size, bins=5, ignore=None, verbose=0):
             df[strat_col_name] = df[col]
             stratify_cols.append(strat_col_name)
 
+        # Missing values (and the NaN qcut gives for a constant column) form their own stratum:
+        # GroupBy.sample fails on NaN float keys (KeyError), unlike on missing text values
+        df[strat_col_name] = df[strat_col_name].astype("float64").fillna(-np.inf)
+
     # 3. Perform stratified sampling
     # Grouping by all stratification columns ensures proportional representation
     # GroupBy.sample keeps every column, grouping columns included (groupby().apply()
